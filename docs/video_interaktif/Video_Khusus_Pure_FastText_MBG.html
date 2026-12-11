@@ -1,0 +1,414 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Pure FastText MBG</title>
+<style>html,body,#root{height:100%;margin:0;background:#0B1526;color-scheme:dark}</style>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>(()=>{const { useState, useEffect, useRef, useCallback } = React;
+const C = {
+  bg: "#0B1526",
+  card: "#12233E",
+  line: "rgba(160,224,239,0.22)",
+  navy: "#1B365D",
+  blue: "#005A9C",
+  cyan: "#60C1E5",
+  ice: "#A0E0EF",
+  amber: "#F59E0B",
+  green: "#34D399",
+  teal: "#2B8A78",
+  red: "#F43F5E",
+  text: "#EAF6FB",
+  mute: "#93AFC6"
+};
+const HEAD = "'Space Grotesk', system-ui, sans-serif";
+const BODY = "'Inter', system-ui, sans-serif";
+const MONO = "'JetBrains Mono', ui-monospace, monospace";
+const SCENES = [
+  { dur: 25, short: "ID Acak", title: "Komputer Buta Huruf & Bahaya Nomor Urut Acak", subs: [
+    "Komputer tidak bisa membaca huruf seperti manusia—ia hanya bisa menghitung angka.",
+    "Masalahnya, jika kata hanya diberi nomor urut acak seperti 'basi' bernomor 42 dan 'bau' bernomor 918, komputer tidak tahu bahwa keduanya bermakna mirip.",
+    "Di sinilah **Pure FastText Subword Embedding** bekerja sebagai penerjemah makna kata di proyek sentimen MBG ini."
+  ] },
+  { dur: 30, short: "Persiapan", title: "Pencucian Netral & Kamus X_train (Bebas Leakage)", subs: [
+    "Sebelum masuk ke FastText, teks dicuci secara netral tanpa kamus sentimen, singkatan dibakukan, dan kata penyangkalan diikat utuh menjadi 'tidak_layak'.",
+    "Penting dicatat: Tokenizer dan FastText hanya dilatih pada **9.224 kalimat data latih** agar terbebas total dari kebocoran data,",
+    "membentuk kamus 18.642 kata unik dengan panjang seragam 80 token."
+  ] },
+  { dur: 40, short: "Peta Makna", title: "Word Embedding: Peta 128 Koordinat Makna", subs: [
+    "Lalu apa itu **Word Embedding**? Bayangkan sebuah peta raksasa dengan **128 sumbu koordinat**.",
+    "Setiap kata diwakili oleh 128 angka koordinat makna, bukan satu nomor tunggal.",
+    "Di peta ini, kata-kata yang sering dipakai dalam situasi serupa—seperti 'basi', 'bau', dan 'keracunan'—otomatis tinggal bertetangga di zona yang sama."
+  ] },
+  { dur: 35, short: "Adu OOV", title: "Kenapa TF-IDF & Word2Vec Gagal di Bahasa Medsos?", subs: [
+    "Komentar warganet Indonesia di YouTube dan X penuh salah ketik dan huruf dipanjangkan seperti 'brgizi', 'korupsii', atau 'keracunann'.",
+    "Metode lama seperti TF-IDF dan Word2Vec melihat kata sebagai satu blok utuh, sehingga satu huruf meleset saja langsung dianggap asing atau *Out-of-Vocabulary*.",
+    "FastText mengatasi kelemahan fatal ini dengan memecah struktur hurufnya."
+  ] },
+  { dur: 45, short: "Subword", title: "Jurus 1: Subword Character N-Gram (3–6 Huruf)", subs: [
+    "Inilah jurus pertama FastText: **Subword Character N-Gram sepanjang 3 hingga 6 huruf**.",
+    "Setiap kata dibungkus tanda awal-akhir lalu dipecah menjadi potongan suku huruf.",
+    "Karena 'bergizi' dan 'brgizi' berbagi banyak potongan huruf yang sama seperti 'rgi', 'giz', 'izi', dan 'gizi',",
+    "hasil penjumlahan vektor potongan hurufnya menempatkan kata typo tersebut tepat di samping kata aslinya!"
+  ] },
+  { dur: 40, short: "Skip-Gram", title: "Jurus 2: Skip-Gram & Sliding Window = 5", subs: [
+    "Jurus kedua adalah **Skip-Gram** dengan jendela **5 kata kiri dan kanan**.",
+    "Selama **15 putaran** membaca data latih, FastText mengambil satu kata pusat lalu berlatih menebak kata-kata tetangganya.",
+    "Karena kata 'basi' dan 'bau' sering dikelilingi tetangga yang sama seperti 'ayam' dan 'tidak_layak', keduanya otomatis ditarik berdekatan di peta 128 dimensi.",
+    "Mode Skip-Gram kami pilih karena jauh lebih tajam bagi kata langka dan bahasa gaul."
+  ] },
+  { dur: 40, short: "Pure + BiLSTM", title: "Kenapa “PURE” FastText & Estafet ke BiLSTM", subs: [
+    "Kami menyebutnya **Pure FastText** karena seluruh 2,38 juta bobot matriksnya dipelajari murni dari pola korpus tanpa suntikan skor kamus apa pun.",
+    "Matriks dari Gensim ini lalu disalin ke lapisan **Embedding** Keras untuk mengubah tiap kalimat 80 token menjadi matriks **80 kali 128 fitur** bagi BiLSTM.",
+    "Dengan **trainable=True**, posisi vektor kata ikut disempurnakan selama *backpropagation* agar makin peka pada sentimen MBG."
+  ] },
+  { dur: 30, short: "Hasil", title: "Bukti Nyata pada 1.154 Blind Test Set", subs: [
+    "Hasilnya terbukti nyata pada 1.154 soal ujian buta: kolaborasi **Pure FastText Subword dan BiLSTM** meraih **82,41 persen akurasi** dan **82,17 persen Macro F1**—",
+    "unggul lebih dari 5 persen di atas SVM dan 7 persen di atas Logistic Regression,",
+    "bahkan mendongkrak F1 kelas minoritas Netral hingga **14,16 poin persentase** di atas SVM!"
+  ] },
+  { dur: 25, short: "Ringkasan", title: "Ringkasan Konfigurasi FastText", subs: [
+    "Mulai dari pemecahan subword 3 hingga 6 huruf yang tahan typo, pelatihan Skip-Gram murni pada 9.224 data latih,",
+    "hingga fine-tuning di lapisan Embedding Keras—**Pure FastText** menjadi fondasi utama",
+    "yang membuat Dashboard Analisis Sentimen MBG memahami suara publik Indonesia secara akurat dan objektif. Terima kasih!"
+  ] }
+];
+const STARTS = SCENES.reduce((a, s, i) => (a.push(i ? a[i - 1] + SCENES[i - 1].dur : 0), a), []);
+const TOTAL = STARTS[8] + SCENES[8].dur;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const P = (t, a, d = 0.9) => ease(clamp((t - a) / d));
+const mix = (a, b, p) => a + (b - a) * p;
+const T = ({ x, y, s = 18, c = C.text, f = BODY, w = 500, a = "middle", o = 1, children }) => /* @__PURE__ */ React.createElement("text", { x, y, fontSize: s, fill: c, fontFamily: f, fontWeight: w, textAnchor: a, opacity: o, dominantBaseline: "central" }, children);
+const Box = ({ x, y, w, h, fill = C.card, stroke = C.line, r = 12, sw = 1.5, dash }) => /* @__PURE__ */ React.createElement("rect", { x, y, width: w, height: h, rx: r, fill, stroke, strokeWidth: sw, strokeDasharray: dash });
+const In = ({ p, dy = 14, children }) => /* @__PURE__ */ React.createElement("g", { opacity: p, transform: `translate(0 ${(1 - p) * dy})` }, children);
+const Chip = ({ x, y, w, h = 40, label, color = C.line, fill = C.card, tc = C.text, s = 17, f = MONO }) => /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement(Box, { x: x - w / 2, y: y - h / 2, w, h, stroke: color, fill, r: 9 }), /* @__PURE__ */ React.createElement(T, { x, y, s, c: tc, f }, label));
+const Draw = ({ d, p, c = C.cyan, sw = 2.5, head = true }) => /* @__PURE__ */ React.createElement(
+  "path",
+  {
+    d,
+    fill: "none",
+    stroke: c,
+    strokeWidth: sw,
+    strokeLinecap: "round",
+    pathLength: "1",
+    strokeDasharray: "1",
+    strokeDashoffset: 1 - p,
+    opacity: p > 0.01 ? 1 : 0,
+    markerEnd: head && p > 0.97 ? `url(#ah-${c.slice(1)})` : void 0
+  }
+);
+function S1({ t }) {
+  const title = P(t, 17, 1.2);
+  const words = [["basi", 42, C.red], ["bergizi", 43, C.green], ["bau", 918, C.red]];
+  const nx = (v) => 100 + v / 1e3 * 1e3;
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement("g", { opacity: 1 - title }, /* @__PURE__ */ React.createElement(In, { p: P(t, 0.3) }, /* @__PURE__ */ React.createElement(Box, { x: 260, y: 20, w: 680, h: 72 }), /* @__PURE__ */ React.createElement(T, { x: 600, y: 43, s: 13, c: C.mute }, "Komentar dari dataset MBG"), /* @__PURE__ */ React.createElement(T, { x: 600, y: 69, s: 24, w: 600 }, "“Ayamnya basi bau bgt, gak layak makan!”".slice(0, Math.max(1, Math.floor((t - 0.6) * 22))))), words.map(([w, id, col], i) => /* @__PURE__ */ React.createElement(In, { key: w, p: P(t, 4 + i * 0.9) }, /* @__PURE__ */ React.createElement(Chip, { x: 300 + i * 300, y: 160, w: 210, h: 52, label: w, color: col, s: 24 }), /* @__PURE__ */ React.createElement(T, { x: 300 + i * 300, y: 214, s: 15, c: C.mute }, "integer encoding ↓"), /* @__PURE__ */ React.createElement(T, { x: 300 + i * 300, y: 258, s: 44, f: MONO, w: 700, c: C.ice }, id))), /* @__PURE__ */ React.createElement(In, { p: P(t, 8.5) }, /* @__PURE__ */ React.createElement("line", { x1: 100, x2: 1100, y1: 400, y2: 400, stroke: C.mute, strokeWidth: 2 }), [0, 250, 500, 750, 1e3].map((v) => /* @__PURE__ */ React.createElement("g", { key: v }, /* @__PURE__ */ React.createElement("line", { x1: nx(v), x2: nx(v), y1: 395, y2: 405, stroke: C.mute }), /* @__PURE__ */ React.createElement(T, { x: nx(v), y: 424, s: 13, c: C.mute, f: MONO }, v))), /* @__PURE__ */ React.createElement("circle", { cx: mix(100, nx(42), P(t, 9, 1.4)), cy: 400, r: 7, fill: C.red }), /* @__PURE__ */ React.createElement("circle", { cx: mix(100, nx(43), P(t, 9.4, 1.4)) + 5, cy: 400, r: 7, fill: C.green }), /* @__PURE__ */ React.createElement("circle", { cx: mix(100, nx(918), P(t, 9.8, 1.8)), cy: 400, r: 8, fill: C.red }), /* @__PURE__ */ React.createElement(T, { x: nx(42), y: 366, s: 16, f: MONO }, /* @__PURE__ */ React.createElement("tspan", { fill: C.red }, "42"), " · ", /* @__PURE__ */ React.createElement("tspan", { fill: C.green }, "43")), /* @__PURE__ */ React.createElement(T, { x: nx(918), y: 366, s: 16, f: MONO, c: C.red }, "918")), /* @__PURE__ */ React.createElement(Draw, { d: "M 205 366 C 380 305, 820 305, 985 366", p: P(t, 11, 1.2), c: C.amber, head: false }), /* @__PURE__ */ React.createElement(In, { p: P(t, 12) }, /* @__PURE__ */ React.createElement("circle", { cx: 600, cy: 366, r: 24, fill: C.bg, stroke: C.amber, strokeWidth: 2 }), /* @__PURE__ */ React.createElement(T, { x: 600, y: 367, s: 28 + Math.sin(t * 4) * 2, c: C.amber, w: 800 }, "?")), /* @__PURE__ */ React.createElement(In, { p: P(t, 13) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 482, s: 21 }, "Secara angka, ", /* @__PURE__ */ React.createElement("tspan", { fill: C.red }, "basi (42)"), " jauh lebih dekat ke ", /* @__PURE__ */ React.createElement("tspan", { fill: C.green }, "bergizi (43)"), " daripada ", /* @__PURE__ */ React.createElement("tspan", { fill: C.red }, "bau (918)")), /* @__PURE__ */ React.createElement(T, { x: 600, y: 520, s: 19, c: C.amber, w: 700 }, "Padahal maknanya berlawanan 180 derajat!"))), /* @__PURE__ */ React.createElement(In, { p: title, dy: 30 }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 190, s: 50, f: HEAD, w: 700 }, "Cara Kerja Pure FastText"), /* @__PURE__ */ React.createElement(T, { x: 600, y: 256, s: 50, f: HEAD, w: 700, c: C.cyan }, "Subword Embedding"), /* @__PURE__ */ React.createElement("rect", { x: 600 - 160 * title, y: 310, width: 320 * title, height: 4, rx: 2, fill: C.amber }), /* @__PURE__ */ React.createElement(T, { x: 600, y: 356, s: 22, c: C.ice }, "Jembatan Cerdas dari Teks Medsos ke Jaringan Saraf BiLSTM"), /* @__PURE__ */ React.createElement(T, { x: 600, y: 436, s: 17, c: C.mute }, "Dashboard Analisis Sentimen Opini Publik Program Makan Bergizi Gratis (MBG)"), /* @__PURE__ */ React.createElement(T, { x: 600, y: 468, s: 16, c: C.mute }, "Kelompok 14 · Bayu Mutawakkil · Muhammad Habib · Ghezy Pramudinata Briliantama")));
+}
+function S2({ t }) {
+  const row = (y, label, toks, p) => /* @__PURE__ */ React.createElement(In, { p }, /* @__PURE__ */ React.createElement(T, { x: 30, y, a: "start", s: 15, c: C.mute }, label), toks.map(([x, w, l, col]) => /* @__PURE__ */ React.createElement(Chip, { key: x, x, y, w, h: 38, label: l, color: col || C.line })));
+  const tie = P(t, 8.5, 1);
+  const pad = ["ayamnya", "bau", "banget", "tidak_layak"];
+  return /* @__PURE__ */ React.createElement("g", null, row(28, "1 · Komentar mentah", [[390, 112, "Ayamnya"], [495, 64, "bau"], [572, 64, "bgt", C.amber], [649, 64, "gak", C.amber], [741, 90, "layak"], [826, 54, "😭", C.red], [930, 128, "@prabowo", C.red]], P(t, 0.3)), row(86, "2 · Hapus URL/mention/emoji, huruf kecil", [[390, 112, "ayamnya"], [495, 64, "bau"], [572, 64, "bgt", C.amber], [649, 64, "gak", C.amber], [741, 90, "layak"]], P(t, 2.5)), row(144, "3 · Normalisasi slang", [[390, 112, "ayamnya"], [495, 64, "bau"], [590, 98, "banget", C.amber], [696, 90, "tidak", C.cyan], [796, 90, "layak", C.cyan]], P(t, 5)), /* @__PURE__ */ React.createElement(Draw, { d: "M 696 166 C 696 188, 796 188, 796 166", p: tie, c: C.cyan, sw: 4, head: false }), row(210, "4 · Ikat negasi sintaktis", [[390, 112, "ayamnya"], [495, 64, "bau"], [590, 98, "banget"], [746, 190, "tidak_layak", C.cyan]], P(t, 9.4)), /* @__PURE__ */ React.createElement(In, { p: P(t, 10.5) }, /* @__PURE__ */ React.createElement(T, { x: 1175, y: 210, a: "end", s: 15, c: C.green, w: 700 }, "0% kamus sentimen")), /* @__PURE__ */ React.createElement(In, { p: P(t, 12) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 262, s: 17, c: C.ice, w: 700 }, "Dataset bersih: 11.531 komentar unik (YouTube + X/Twitter) · Stratified 80:10:10"), /* @__PURE__ */ React.createElement(Box, { x: 30, y: 290, w: 360, h: 90, stroke: C.cyan, sw: 2.5 }), /* @__PURE__ */ React.createElement(T, { x: 210, y: 318, s: 22, f: MONO, w: 700, c: C.cyan }, "X_train"), /* @__PURE__ */ React.createElement(T, { x: 210, y: 354, s: 20, w: 600 }, "9.224 kalimat"), [["X_val", "1.153 kalimat", 430], ["X_test (Blind Test)", "1.154 kalimat", 700]].map(([a, b, x]) => /* @__PURE__ */ React.createElement("g", { key: a }, /* @__PURE__ */ React.createElement(Box, { x, y: 290, w: 240, h: 90, dash: "6 5" }), /* @__PURE__ */ React.createElement(T, { x: x + 120, y: 318, s: 16, f: MONO, c: C.mute }, "🔒 ", a), /* @__PURE__ */ React.createElement(T, { x: x + 120, y: 354, s: 19, c: C.mute }, b))), /* @__PURE__ */ React.createElement(T, { x: 1065, y: 322, s: 15, c: C.green, w: 700 }, "0% Data Leakage"), /* @__PURE__ */ React.createElement(T, { x: 1065, y: 348, s: 13, c: C.mute }, "val & test tidak ikut fit")), /* @__PURE__ */ React.createElement(Draw, { d: "M 210 381 L 210 402", p: P(t, 14.5) }), /* @__PURE__ */ React.createElement(In, { p: P(t, 15.5) }, /* @__PURE__ */ React.createElement(Box, { x: 30, y: 410, w: 360, h: 44, fill: C.blue, stroke: C.ice }), /* @__PURE__ */ React.createElement(T, { x: 210, y: 432, s: 17, w: 700 }, "Tokenizer + FastText")), /* @__PURE__ */ React.createElement(Draw, { d: "M 392 432 L 440 432", p: P(t, 17) }), /* @__PURE__ */ React.createElement(In, { p: P(t, 18) }, /* @__PURE__ */ React.createElement(T, { x: 455, y: 422, a: "start", s: 26, w: 700, c: C.amber, f: HEAD }, Math.round(18642 * P(t, 18, 2.5)).toLocaleString("id-ID"), " kata unik aktual"), /* @__PURE__ */ React.createElement(T, { x: 455, y: 449, a: "start", s: 14, c: C.mute, f: MONO }, 'Tokenizer(num_words=30000, oov_token="<OOV>")')), /* @__PURE__ */ React.createElement(In, { p: P(t, 22) }, /* @__PURE__ */ React.createElement(T, { x: 30, y: 486, a: "start", s: 15, c: C.ice }, "pad_sequences(maxlen=80, padding='post', truncating='post')"), pad.map((w, i) => /* @__PURE__ */ React.createElement(Chip, { key: w, x: [85, 188, 281, 400][i], y: 526, w: [108, 80, 90, 130][i], h: 38, label: w, color: C.cyan, s: 15 })), [0, 1, 2, 3, 4, 5, 6].map((i) => /* @__PURE__ */ React.createElement("g", { key: i, opacity: P(t, 23 + i * 0.25, 0.4) }, /* @__PURE__ */ React.createElement(Chip, { x: 505 + i * 64, y: 526, w: 54, h: 38, label: "0", tc: C.mute }))), /* @__PURE__ */ React.createElement(T, { x: 960, y: 526, s: 22, c: C.mute }, "…"), /* @__PURE__ */ React.createElement(Chip, { x: 1025, y: 526, w: 54, h: 38, label: "0", tc: C.mute }), /* @__PURE__ */ React.createElement(T, { x: 1175, y: 526, a: "end", s: 16, w: 700, c: C.amber }, "len = 80")));
+}
+const MAPW = [
+  ["bergizi", 150, 215, "g"],
+  ["sehat", 290, 270, "g"],
+  ["enak", 130, 330, "g"],
+  ["membantu", 245, 380, "g"],
+  ["stunting", 170, 440, "g"],
+  ["jadwal", 535, 225, "n"],
+  ["sekolah", 665, 275, "n"],
+  ["porsi", 520, 335, "n"],
+  ["menu", 660, 385, "n"],
+  ["anggaran", 555, 440, "n"],
+  ["basi", 915, 225, "r"],
+  ["bau", 1055, 270, "r"],
+  ["keracunan", 920, 335, "r"],
+  ["korupsi", 1050, 385, "r"],
+  ["tidak_layak", 930, 445, "r"]
+];
+function S3({ t }) {
+  const zoom = P(t, 13, 2);
+  const vals = { 0: "-0.42", 1: "+0.78", 2: "+0.15", 3: "-0.63", 127: "+0.29" };
+  const zone = { g: C.green, n: C.cyan, r: C.red };
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement("g", { opacity: 1 - zoom, transform: `translate(${600 * 0.35 * zoom} ${280 * 0.35 * zoom}) scale(${1 - 0.35 * zoom})` }, /* @__PURE__ */ React.createElement(In, { p: P(t, 0.4) }, /* @__PURE__ */ React.createElement(Chip, { x: 600, y: 60, w: 160, h: 58, label: "basi", color: C.red, s: 28 })), /* @__PURE__ */ React.createElement(Draw, { d: "M 600 94 L 600 130", p: P(t, 2) }), /* @__PURE__ */ React.createElement(In, { p: P(t, 3) }, [0, 1, 2, 3].map((i) => /* @__PURE__ */ React.createElement(Chip, { key: i, x: 270 + i * 130, y: 166, w: 116, h: 46, label: vals[i], color: C.cyan, s: 20 })), /* @__PURE__ */ React.createElement(T, { x: 800, y: 166, s: 30, c: C.mute }, "…"), /* @__PURE__ */ React.createElement(Chip, { x: 930, y: 166, w: 116, h: 46, label: vals[127], color: C.cyan, s: 20 })), Array.from({ length: 128 }, (_, i) => {
+    const v = Math.sin(i * 12.9898) * 0.5 + 0.5;
+    return /* @__PURE__ */ React.createElement(
+      "rect",
+      {
+        key: i,
+        x: 217 + i % 32 * 24,
+        y: 232 + Math.floor(i / 32) * 42,
+        width: 20,
+        height: 34,
+        rx: 4,
+        fill: v > 0.5 ? C.cyan : C.blue,
+        opacity: P(t, 4.5 + i * 0.035, 0.5) * (0.35 + Math.abs(v - 0.5) * 1.2)
+      }
+    );
+  }), /* @__PURE__ */ React.createElement(In, { p: P(t, 9) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 436, s: 24, f: MONO, c: C.amber, w: 700 }, "embedding_dim = 128"), /* @__PURE__ */ React.createElement(T, { x: 600, y: 472, s: 15, c: C.mute }, "1 kata = 128 angka (nilai kotak bersifat ilustratif)"))), /* @__PURE__ */ React.createElement(In, { p: zoom, dy: 0 }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 28, s: 26, f: HEAD, w: 700 }, "Peta Kota Makna"), /* @__PURE__ */ React.createElement(T, { x: 600, y: 60, s: 14, c: C.mute }, "Proyeksi 2D dari ruang 128 dimensi · posisi titik ilustratif"), [["POSITIF", 30, C.green, C.teal], ["NETRAL / INFO", 415, C.cyan, C.blue], ["NEGATIF", 800, C.red, C.red]].map(([l, x, c, f]) => /* @__PURE__ */ React.createElement("g", { key: l }, /* @__PURE__ */ React.createElement("rect", { x, y: 90, width: 370, height: 400, rx: 36, fill: f, opacity: 0.13 }), /* @__PURE__ */ React.createElement("rect", { x, y: 90, width: 370, height: 400, rx: 36, fill: "none", stroke: c, strokeOpacity: 0.5 }), /* @__PURE__ */ React.createElement(T, { x: x + 185, y: 122, s: 17, c, w: 700 }, l)))), MAPW.map(([w, x, y, z], i) => {
+    const p = P(t, 15 + i % 5 * 0.8 + Math.floor(i / 5) * 2.2, 1.6);
+    const cx = mix(600, x, p) + Math.sin(t * 0.9 + i) * 2.5, cy = mix(290, y, p) + Math.cos(t * 0.8 + i) * 2.5;
+    return /* @__PURE__ */ React.createElement("g", { key: w, opacity: p }, /* @__PURE__ */ React.createElement("circle", { cx, cy, r: 7, fill: zone[z] }), /* @__PURE__ */ React.createElement(T, { x: cx + 13, y: cy, a: "start", s: 17, f: MONO }, w));
+  }), /* @__PURE__ */ React.createElement(Draw, { d: "M 924 231 L 1046 264", p: P(t, 28, 1.2), c: C.amber, sw: 3.5, head: false }), /* @__PURE__ */ React.createElement(In, { p: P(t, 29) }, /* @__PURE__ */ React.createElement(Box, { x: 340, y: 508, w: 520, h: 44, stroke: C.amber }), /* @__PURE__ */ React.createElement(T, { x: 600, y: 530, s: 17, c: C.amber, w: 700 }, "Jarak Dekat = Makna Serupa (Cosine Similarity Tinggi)")), /* @__PURE__ */ React.createElement(In, { p: P(t, 30) }, /* @__PURE__ */ React.createElement(T, { x: 1175, y: 530, a: "end", s: 14, c: C.amber }, "garis ukur: basi ↔ bau")));
+}
+function S4({ t }) {
+  const typos = ["brgizi", "korupsii", "keracunann"];
+  const msg = [["program mbg "], ["brgizi", 1], [" bgt, awas "], ["korupsii", 1], [" & "], ["keracunann", 1]];
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement(In, { p: P(t, 0.3) }, /* @__PURE__ */ React.createElement(Box, { x: 200, y: 10, w: 800, h: 62 }), /* @__PURE__ */ React.createElement(T, { x: 600, y: 41, s: 21, f: MONO }, '"', msg.map(([s, h], i) => /* @__PURE__ */ React.createElement("tspan", { key: i, fill: h && t > 3 ? C.amber : C.text, fontWeight: h ? 700 : 400 }, s)), '"')), /* @__PURE__ */ React.createElement(In, { p: P(t, 5) }, /* @__PURE__ */ React.createElement(Box, { x: 30, y: 100, w: 555, h: 400 }), /* @__PURE__ */ React.createElement(T, { x: 307, y: 130, s: 20, w: 700, f: HEAD }, "TF-IDF & Word2Vec Biasa"), /* @__PURE__ */ React.createElement(T, { x: 307, y: 156, s: 14, c: C.mute }, "level kata utuh")), /* @__PURE__ */ React.createElement(In, { p: P(t, 18) }, /* @__PURE__ */ React.createElement(Box, { x: 615, y: 100, w: 555, h: 400, stroke: C.cyan }), /* @__PURE__ */ React.createElement(T, { x: 892, y: 130, s: 20, w: 700, f: HEAD, c: C.cyan }, "FastText Subword"), /* @__PURE__ */ React.createElement(T, { x: 892, y: 156, s: 14, c: C.mute }, "level potongan huruf")), typos.map((w, i) => {
+    const y = 225 + i * 100, hit = P(t, 8 + i * 2.5, 1.2), go = P(t, 20 + i * 2.2, 2);
+    const shake = t > 9.2 + i * 2.5 && t < 10 + i * 2.5 ? Math.sin(t * 60) * 4 : 0;
+    return /* @__PURE__ */ React.createElement("g", { key: w }, /* @__PURE__ */ React.createElement("g", { opacity: P(t, 7 + i * 2.5) }, /* @__PURE__ */ React.createElement(Chip, { x: mix(110, 180, hit) + shake, y, w: 150, label: w, color: C.amber }), /* @__PURE__ */ React.createElement("line", { x1: 282, x2: 282, y1: y - 34, y2: y + 34, stroke: C.red, strokeWidth: 7, strokeLinecap: "round", opacity: hit }), /* @__PURE__ */ React.createElement(In, { p: P(t, 9.2 + i * 2.5) }, /* @__PURE__ */ React.createElement(T, { x: 438, y: y - 12, s: 17, c: C.red, w: 700 }, "❌ OOV (Out-of-Vocabulary)"), /* @__PURE__ */ React.createElement(T, { x: 438, y: y + 16, s: 15, c: C.mute, f: MONO }, "→ 0 0 0 0 … 0"))), /* @__PURE__ */ React.createElement("g", { opacity: P(t, 19 + i * 2.2) }, /* @__PURE__ */ React.createElement("rect", { x: 826, y: y - 36, width: 10, height: 72, rx: 5, fill: C.cyan, opacity: 0.65 + 0.35 * Math.sin(t * 5) }), /* @__PURE__ */ React.createElement("rect", { x: 842, y: y - 36, width: 5, height: 72, rx: 2, fill: C.amber }), /* @__PURE__ */ React.createElement(Chip, { x: mix(715, 933, go), y, w: 146, label: w, color: go > 0.5 ? C.amber : C.line }), /* @__PURE__ */ React.createElement(In, { p: P(t, 21.8 + i * 2.2) }, /* @__PURE__ */ React.createElement(Chip, { x: 1087, y, w: 146, h: 34, label: "✓ Tetap Dikenali!", f: BODY, s: 14, color: C.green, tc: C.green }))));
+  }), /* @__PURE__ */ React.createElement(In, { p: P(t, 28) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 532, s: 14, c: C.mute }, "Cakupan: ini berlaku di model Gensim FastText. Di Tokenizer Keras, kata di luar kamus X_train dipetakan ke <OOV>.")));
+}
+function ngrams(word) {
+  const w = `<${word}>`, out = [];
+  for (let n = 3; n <= 6; n++) for (let i = 0; i + n <= w.length; i++) out.push(w.slice(i, i + n));
+  return out;
+}
+const GA = ngrams("bergizi"), GB = ngrams("brgizi");
+const SHARED = GA.filter((g) => GB.includes(g));
+const ONLY_A = GA.filter((g) => !GB.includes(g)), ONLY_B = GB.filter((g) => !GA.includes(g));
+const KEY = ["rgi", "giz", "izi", "gizi", "rgiz", "izi>"];
+function S5({ t }) {
+  const glow = P(t, 17, 1.5), fly = P(t, 32, 3.5);
+  const group = (list, x0, cols, cw, from, delay, shared) => list.map((g, i) => {
+    const x = x0 + i % cols * cw, y = 148 + Math.floor(i / cols) * 46, p = P(t, delay + i * 0.22, 0.9);
+    const key = shared && KEY.includes(g);
+    return /* @__PURE__ */ React.createElement("g", { key: g, opacity: p }, /* @__PURE__ */ React.createElement(
+      Chip,
+      {
+        x: mix(from, x, p),
+        y: mix(72, y, p),
+        w: cw - 12,
+        h: 36,
+        label: g,
+        s: 16,
+        color: shared && glow > 0.3 ? C.amber : C.line,
+        fill: shared && glow > 0.3 ? key ? "#6B4508" : "#3A2D14" : C.card
+      }
+    ));
+  });
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement(In, { p: P(t, 0.4) }, /* @__PURE__ */ React.createElement(T, { x: 170, y: 26, s: 14, c: C.mute }, "kata baku"), /* @__PURE__ */ React.createElement(Chip, { x: 170, y: 64, w: 180, h: 46, label: "<bergizi>", s: 24, color: C.green }), /* @__PURE__ */ React.createElement(T, { x: 750, y: 26, s: 14, c: C.mute }, "kata typo"), /* @__PURE__ */ React.createElement(Chip, { x: 750, y: 64, w: 180, h: 46, label: "<brgizi>", s: 24, color: C.amber }), /* @__PURE__ */ React.createElement(T, { x: 460, y: 64, s: 14, c: C.mute }, "< awal · akhir >")), t > 4 && t < 7.5 && /* @__PURE__ */ React.createElement("rect", { x: mix(40, 880, P(t, 4.2, 2.8)), y: 30, width: 4, height: 68, rx: 2, fill: C.cyan }), /* @__PURE__ */ React.createElement(In, { p: P(t, 6) }, /* @__PURE__ */ React.createElement(T, { x: 170, y: 110, s: 14, c: C.ice }, "hanya di bergizi (", ONLY_A.length, ")"), /* @__PURE__ */ React.createElement(T, { x: 460, y: 110, s: 15, c: C.amber, w: 700 }, "identik, tersambung (", SHARED.length, ")"), /* @__PURE__ */ React.createElement(T, { x: 750, y: 110, s: 14, c: C.ice }, "hanya di brgizi (", ONLY_B.length, ")"), /* @__PURE__ */ React.createElement(Box, { x: 330, y: 124, w: 260, h: 238, fill: "none", stroke: glow > 0.3 ? C.amber : C.line })), group(ONLY_A, 78, 3, 92, 170, 7, false), group(SHARED, 398, 2, 124, 460, 10.5, true), group(ONLY_B, 700, 2, 100, 750, 13, false), /* @__PURE__ */ React.createElement(Draw, { d: "M 262 64 C 320 64, 332 80, 345 120", p: glow, c: C.amber, head: false }), /* @__PURE__ */ React.createElement(Draw, { d: "M 658 64 C 600 64, 588 80, 575 120", p: glow, c: C.amber, head: false }), /* @__PURE__ */ React.createElement(In, { p: P(t, 9) }, /* @__PURE__ */ React.createElement(T, { x: 460, y: 392, s: 14, c: C.mute, f: MONO }, "min_n = 3 · max_n = 6  →  bergizi: ", GA.length, " potongan · brgizi: ", GB.length, " potongan")), /* @__PURE__ */ React.createElement(In, { p: P(t, 24) }, /* @__PURE__ */ React.createElement(Box, { x: 30, y: 430, w: 860, h: 100, stroke: C.cyan }), /* @__PURE__ */ React.createElement(T, { x: 460, y: 462, s: 19, f: MONO, w: 700 }, 'Vektor("<brgizi>") = Rata-rata( Vektor(', /* @__PURE__ */ React.createElement("tspan", { fill: C.amber }, "rgi"), ") + Vektor(", /* @__PURE__ */ React.createElement("tspan", { fill: C.amber }, "giz"), ")"), /* @__PURE__ */ React.createElement(T, { x: 460, y: 498, s: 19, f: MONO, w: 700 }, "+ Vektor(", /* @__PURE__ */ React.createElement("tspan", { fill: C.amber }, "izi"), ") + Vektor(", /* @__PURE__ */ React.createElement("tspan", { fill: C.amber }, "gizi"), ") + ... )")), /* @__PURE__ */ React.createElement(In, { p: P(t, 29) }, /* @__PURE__ */ React.createElement(Box, { x: 915, y: 100, w: 265, h: 430 }), /* @__PURE__ */ React.createElement(T, { x: 1047, y: 126, s: 16, w: 700 }, "Peta Makna (2D)"), /* @__PURE__ */ React.createElement(T, { x: 1047, y: 150, s: 12, c: C.mute }, "ilustrasi"), [[955, 200], [1130, 235], [980, 470], [1140, 440]].map(([x, y]) => /* @__PURE__ */ React.createElement("circle", { key: x, cx: x, cy: y, r: 5, fill: C.mute, opacity: 0.4 })), /* @__PURE__ */ React.createElement("circle", { cx: 1e3, cy: 285, r: 9, fill: C.green }), /* @__PURE__ */ React.createElement(T, { x: 1016, y: 285, a: "start", s: 17, f: MONO, c: C.green }, "bergizi"), /* @__PURE__ */ React.createElement("line", { x1: mix(1100, 1012, fly), y1: mix(450, 330, fly), x2: 1100, y2: 450, stroke: C.amber, strokeDasharray: "4 6", opacity: 0.6 }), /* @__PURE__ */ React.createElement("circle", { cx: mix(1100, 1012, fly), cy: mix(450, 322, fly), r: 9, fill: C.amber }), /* @__PURE__ */ React.createElement(T, { x: mix(1100, 1012, fly) + 16, y: mix(450, 322, fly), a: "start", s: 17, f: MONO, c: C.amber }, "brgizi"), /* @__PURE__ */ React.createElement(T, { x: 1047, y: 382, s: 15, c: C.amber, w: 700, o: P(t, 36) }, "mendarat bertetangga!")));
+}
+function S6({ t }) {
+  const xs = [75, 170, 265, 360, 455, 600, 740, 848, 945, 1034, 1126];
+  const sentence = (cw, y) => [null, "menu", "ayam", "sekolah", "kemarin", cw, "tidak_layak", "dimakan", null, null, null];
+  const arrows = (p, y, dir) => [2, 3, 6, 7].map((i) => /* @__PURE__ */ React.createElement(Draw, { key: i, p, c: C.amber, d: `M 600 ${y + dir * 24} Q ${(600 + xs[i]) / 2} ${y + dir * 78} ${xs[i]} ${y + dir * 26}` }));
+  const line = (cw, y, label, p, dir) => /* @__PURE__ */ React.createElement(In, { p }, /* @__PURE__ */ React.createElement(T, { x: 30, y: y - dir * 50, a: "start", s: 14, c: C.mute }, label), /* @__PURE__ */ React.createElement(Box, { x: 28, y: y - 30, w: 1144, h: 60, fill: "rgba(96,193,229,0.07)", stroke: C.cyan, dash: "7 5" }), sentence(cw, y).map((w, i) => w ? /* @__PURE__ */ React.createElement(
+    Chip,
+    {
+      key: i,
+      x: xs[i],
+      y,
+      w: i === 5 ? 116 : i === 6 ? 108 : 86,
+      h: 40,
+      label: w,
+      s: i === 5 ? 21 : 15,
+      color: i === 5 ? C.amber : C.line,
+      fill: i === 5 ? "#6B4508" : C.card
+    }
+  ) : /* @__PURE__ */ React.createElement("g", { key: i }, /* @__PURE__ */ React.createElement(Box, { x: xs[i] - 36, y: y - 18, w: 72, h: 36, fill: "none", dash: "4 4" }), /* @__PURE__ */ React.createElement(T, { x: xs[i], y, s: 12, c: C.mute }, "—"))));
+  const pull = P(t, 20, 8), ax = mix(430, 548, pull), bx = mix(770, 652, pull);
+  const epoch = Math.min(15, Math.max(0, Math.floor((t - 18) / 12 * 15)));
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement(In, { p: P(t, 2) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 16, s: 15, c: C.cyan, w: 700 }, "◄ 5 kata kiri · [ pusat ] · 5 kata kanan ►   ft_window = 5   (— = slot kosong, kalimat sudah habis)")), line("BASI", 84, "Kalimat A", P(t, 0.4), 1), arrows(P(t, 7, 2), 84, 1), /* @__PURE__ */ React.createElement(In, { p: P(t, 9) }, /* @__PURE__ */ React.createElement(Chip, { x: 600, y: 184, w: 250, h: 34, f: BODY, label: "Skip-Gram (ft_sg = 1)", color: C.amber, tc: C.amber, s: 16 })), line("BAU", 276, "Kalimat B", P(t, 13, 1), -1), arrows(P(t, 15, 2), 276, -1), /* @__PURE__ */ React.createElement(In, { p: P(t, 18) }, /* @__PURE__ */ React.createElement(Box, { x: 30, y: 345, w: 250, h: 205 }), /* @__PURE__ */ React.createElement("circle", { cx: 155, cy: 430, r: 48, fill: "none", stroke: C.navy, strokeWidth: 10 }), /* @__PURE__ */ React.createElement("circle", { cx: 155, cy: 430, r: 48, fill: "none", stroke: C.cyan, strokeWidth: 10, pathLength: "15", strokeDasharray: `${epoch} 15`, transform: "rotate(-90 155 430)" }), /* @__PURE__ */ React.createElement(T, { x: 155, y: 430, s: 26, f: MONO, w: 700 }, epoch), /* @__PURE__ */ React.createElement(T, { x: 155, y: 502, s: 15, f: MONO, c: C.ice }, "ft_epochs = 15"), /* @__PURE__ */ React.createElement(T, { x: 155, y: 527, s: 15, f: MONO, c: C.ice }, "ft_min_count = 1")), /* @__PURE__ */ React.createElement(In, { p: P(t, 18.5) }, /* @__PURE__ */ React.createElement(Box, { x: 295, y: 345, w: 610, h: 205 }), /* @__PURE__ */ React.createElement(T, { x: 600, y: 372, s: 15, c: C.mute }, "Ruang 128 dimensi (ilustrasi 2D): tetangga sama → saling tertarik"), /* @__PURE__ */ React.createElement("line", { x1: ax + 16, x2: bx - 16, y1: 465, y2: 465, stroke: C.amber, strokeDasharray: "5 6" }), /* @__PURE__ */ React.createElement("circle", { cx: ax, cy: 465, r: 13, fill: C.red }), /* @__PURE__ */ React.createElement("circle", { cx: bx, cy: 465, r: 13, fill: C.red }), /* @__PURE__ */ React.createElement(T, { x: ax, y: 430, s: 19, f: MONO }, "basi"), /* @__PURE__ */ React.createElement(T, { x: bx, y: 430, s: 19, f: MONO }, "bau"), /* @__PURE__ */ React.createElement(T, { x: 600, y: 518, s: 15, c: C.amber, o: P(t, 28) }, "keduanya kini berdekatan")), /* @__PURE__ */ React.createElement(In, { p: P(t, 31) }, /* @__PURE__ */ React.createElement(Box, { x: 920, y: 345, w: 250, h: 205, stroke: C.amber }), ["Mode Skip-Gram (sg=1)", "dipilih dibanding", "CBOW (sg=0) karena", "jauh lebih akurat", "mempelajari kata", "langka & slang medsos."].map((s, i) => /* @__PURE__ */ React.createElement(T, { key: s, x: 1045, y: 378 + i * 28, s: 16, c: i === 0 ? C.amber : C.text, w: i === 0 ? 700 : 500 }, s))));
+}
+function Grid({ x, y, cols, rows, cell, p, t }) {
+  return /* @__PURE__ */ React.createElement("g", null, Array.from({ length: cols * rows }, (_, i) => /* @__PURE__ */ React.createElement(
+    "rect",
+    {
+      key: i,
+      x: x + i % cols * cell,
+      y: y + Math.floor(i / cols) * cell,
+      width: cell - 3,
+      height: cell - 3,
+      rx: 2,
+      fill: i * 7 % 3 ? C.blue : C.cyan,
+      opacity: p * (0.55 + 0.35 * Math.sin(t * 2 + i * 1.7))
+    }
+  )));
+}
+function S7({ t }) {
+  const slide = P(t, 13, 2.5), sw = P(t, 27, 0.8), back = P(t, 29, 2), tune = P(t, 31, 5);
+  const layers = [
+    ["Input 1 komentar", "(80,)"],
+    ["Keras Embedding", "(80, 128)"],
+    ["SpatialDropout1D(0.20)", "(80, 128)"],
+    ["Bidirectional(LSTM(128))", "(80, 256)"],
+    ["Dual Global Pooling", "(512,)"],
+    ["Dense(64, ReLU)", "(64,)"],
+    ["Dropout(0.30) → Softmax(3)", "(3,)"]
+  ];
+  const times = [14, 16, 18.5, 20.5, 22, 23.2, 24.4];
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement(In, { p: P(t, 0.3) }, /* @__PURE__ */ React.createElement(Box, { x: 20, y: 8, w: 440, h: 544 }), /* @__PURE__ */ React.createElement(T, { x: 240, y: 36, s: 20, f: HEAD, w: 700 }, "Konsep “PURE”"), /* @__PURE__ */ React.createElement(Chip, { x: 240, y: 82, w: 300, h: 38, label: "ml/label_dataset.py", color: C.red, s: 15 }), /* @__PURE__ */ React.createElement(T, { x: 240, y: 116, s: 13, c: C.mute }, "kamus sentimen berhenti di sini")), /* @__PURE__ */ React.createElement(In, { p: P(t, 2.5) }, /* @__PURE__ */ React.createElement("line", { x1: 50, x2: 196, y1: 152, y2: 152, stroke: C.red, strokeWidth: 6, strokeDasharray: "14 8" }), /* @__PURE__ */ React.createElement("line", { x1: 284, x2: 430, y1: 152, y2: 152, stroke: C.red, strokeWidth: 6, strokeDasharray: "14 8" }), /* @__PURE__ */ React.createElement(T, { x: 240, y: 152, s: 32 }, "⛔")), /* @__PURE__ */ React.createElement(In, { p: P(t, 4) }, /* @__PURE__ */ React.createElement(Chip, { x: 240, y: 206, w: 300, h: 38, label: "ml/script.py · Pure FastText", color: C.cyan, s: 15 }), /* @__PURE__ */ React.createElement(Grid, { x: 96, y: 244, cols: 18, rows: 8, cell: 16, p: 1, t }), /* @__PURE__ */ React.createElement(T, { x: 240, y: 400, s: 19, w: 700 }, "18.642 kata × 128 dimensi"), /* @__PURE__ */ React.createElement(T, { x: 240, y: 438, s: 30, f: HEAD, w: 700, c: C.cyan }, "= 2.386.176 bobot"), /* @__PURE__ */ React.createElement(T, { x: 240, y: 470, s: 13, c: C.mute }, "~89% dari total 2.682.371 parameter model")), /* @__PURE__ */ React.createElement(In, { p: P(t, 7) }, /* @__PURE__ */ React.createElement(T, { x: 240, y: 508, s: 15, c: C.green, w: 700 }, "“0% Suntikan Skor Kamus —"), /* @__PURE__ */ React.createElement(T, { x: 240, y: 531, s: 15, c: C.green, w: 700 }, "100% Belajar Mandiri dari Pola Teks!”")), /* @__PURE__ */ React.createElement(In, { p: P(t, 11) }, /* @__PURE__ */ React.createElement(T, { x: 835, y: 24, s: 19, f: HEAD, w: 700 }, "Gensim → Keras Embedding → BiLSTM")), /* @__PURE__ */ React.createElement("g", { opacity: P(t, 12) }, /* @__PURE__ */ React.createElement(Grid, { x: mix(500, 546, slide), y: mix(220, 117, slide), cols: 6, rows: 6, cell: 14, p: 1 - 0.55 * P(t, 15.5), t }), /* @__PURE__ */ React.createElement(T, { x: 588, y: 216, s: 13, c: C.ice, o: 1 }, slide > 0.95 ? "" : "Gensim"), /* @__PURE__ */ React.createElement(In, { p: slide }, /* @__PURE__ */ React.createElement(T, { x: 588, y: 222, s: 13, c: C.ice }, "bobot Gensim"), /* @__PURE__ */ React.createElement(T, { x: 588, y: 242, s: 13, f: MONO, c: C.ice }, "(18.642 × 128)"))), /* @__PURE__ */ React.createElement(Draw, { d: "M 636 125 L 666 107", p: P(t, 15) }), layers.map(([a, b], i) => {
+    const y = 70 + i * 56, p = P(t, times[i], 0.7), em = i === 1;
+    return /* @__PURE__ */ React.createElement("g", { key: a }, /* @__PURE__ */ React.createElement(In, { p }, /* @__PURE__ */ React.createElement(Box, { x: 670, y: y - 20, w: 360, h: 40, fill: em ? C.blue : C.card, stroke: em || i === 3 ? C.cyan : C.line }), /* @__PURE__ */ React.createElement(T, { x: 686, y, a: "start", s: 15, w: 600 }, a), /* @__PURE__ */ React.createElement(T, { x: 1016, y, a: "end", s: 15, f: MONO, c: C.amber, w: 700 }, b)), i < 6 && /* @__PURE__ */ React.createElement(Draw, { d: `M 850 ${y + 21} L 850 ${y + 35}`, p: P(t, times[i] + 0.7, 0.5), head: false }));
+  }), /* @__PURE__ */ React.createElement("circle", { cx: 850, cy: 70 + t * 120 % 336, r: 4, fill: C.ice, opacity: t > 25.5 ? 1 : 0 }), /* @__PURE__ */ React.createElement(Draw, { d: "M 1034 238 C 1130 238, 1130 126, 1036 126", p: back, c: C.green, sw: 3.5 }), /* @__PURE__ */ React.createElement(In, { p: back }, /* @__PURE__ */ React.createElement(T, { x: 1110, y: 266, s: 13, c: C.green, w: 700 }, "backpropagation")), /* @__PURE__ */ React.createElement(In, { p: P(t, 26) }, /* @__PURE__ */ React.createElement(Box, { x: 480, y: 468, w: 300, h: 84 }), /* @__PURE__ */ React.createElement(T, { x: 630, y: 492, s: 17, f: MONO, w: 700 }, "trainable = True"), /* @__PURE__ */ React.createElement("rect", { x: 596, y: 510, width: 68, height: 28, rx: 14, fill: sw > 0.5 ? C.teal : "#33445C" }), /* @__PURE__ */ React.createElement("circle", { cx: mix(610, 650, sw), cy: 524, r: 11, fill: sw > 0.5 ? C.green : C.mute })), /* @__PURE__ */ React.createElement(In, { p: P(t, 30) }, /* @__PURE__ */ React.createElement(Box, { x: 795, y: 468, w: 385, h: 84 }), /* @__PURE__ */ React.createElement(T, { x: 987, y: 484, s: 12, c: C.mute }, "fine-tuning titik kata (ilustrasi)"), [0, 1, 2, 3].map((i) => /* @__PURE__ */ React.createElement("g", { key: i }, /* @__PURE__ */ React.createElement("circle", { cx: mix(940 + i * 10, 850 + i * 17, tune), cy: 515 + i % 2 * 18, r: 6, fill: C.green }), /* @__PURE__ */ React.createElement("circle", { cx: mix(1035 - i * 10, 1125 - i * 17, tune), cy: 533 - i % 2 * 18, r: 6, fill: C.red })))));
+}
+const MODELS = [
+  ["TF-IDF + Logistic Regression", "#4F6784", [75.13, 73.96, 65.94]],
+  ["TF-IDF + Linear SVM", "#8FA9C4", [77.04, 75.43, 66.93]],
+  ["Pure FastText + BiLSTM (Model Kita)", C.cyan, [82.41, 82.17, 81.09]]
+];
+const pct = (v) => v.toFixed(2).replace(".", ",") + "%";
+function S8({ t }) {
+  const base = 450, k = 3.4;
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement(In, { p: P(t, 0.3) }, MODELS.map(([n, c], i) => {
+    const x = [90, 450, 750][i];
+    return /* @__PURE__ */ React.createElement("g", { key: n }, /* @__PURE__ */ React.createElement("rect", { x, y: 12, width: 18, height: 18, rx: 4, fill: c }), /* @__PURE__ */ React.createElement(T, { x: x + 28, y: 21, a: "start", s: 16, w: i === 2 ? 700 : 500 }, n));
+  }), [0, 25, 50, 75, 100].map((v) => /* @__PURE__ */ React.createElement("g", { key: v }, /* @__PURE__ */ React.createElement("line", { x1: 70, x2: 1170, y1: base - v * k, y2: base - v * k, stroke: C.line }), /* @__PURE__ */ React.createElement(T, { x: 58, y: base - v * k, a: "end", s: 13, c: C.mute, f: MONO }, v, "%")))), ["Test Accuracy", "Macro F1", "F1 Netral"].map((m, j) => {
+    const gx = 110 + j * 365;
+    return /* @__PURE__ */ React.createElement("g", { key: m }, MODELS.map(([n, c, v], i) => {
+      const p = P(t, 2 + i * 3.5 + j * 0.4, 1.8), h = v[j] * k * p, x = gx + i * 104;
+      return /* @__PURE__ */ React.createElement("g", { key: n }, /* @__PURE__ */ React.createElement("rect", { x, y: base - h, width: 88, height: h, rx: 6, fill: c }), /* @__PURE__ */ React.createElement(T, { x: x + 44, y: base - h - 16, s: i === 2 ? 18 : 15, w: i === 2 ? 700 : 500, f: MONO, c: i === 2 ? C.ice : C.text, o: p }, pct(v[j])));
+    }), /* @__PURE__ */ React.createElement(T, { x: gx + 148, y: 478, s: 18, w: 700 }, m));
+  }), /* @__PURE__ */ React.createElement(In, { p: P(t, 17) }, /* @__PURE__ */ React.createElement(Chip, { x: 988, y: 92, w: 360, h: 44, f: BODY, s: 17, label: "+14,16% di Kelas Netral!", color: C.green, fill: "#0F3B33", tc: C.green }), /* @__PURE__ */ React.createElement(T, { x: 988, y: 128, s: 12, c: C.mute }, "81,09 − 66,93 = 14,16 poin persentase vs SVM")), /* @__PURE__ */ React.createElement(In, { p: P(t, 13) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 515, s: 18, c: C.ice }, "1.154 Blind Test Set (split identik) · Model Kita: ", /* @__PURE__ */ React.createElement("tspan", { fontWeight: "700", fill: C.green }, "951 / 1.154 benar"))), /* @__PURE__ */ React.createElement(In, { p: P(t, 19) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 546, s: 14, c: C.mute }, "Perbandingan antar-pipeline penuh: representasi teks dan model klasifikasinya sama-sama berbeda.")));
+}
+function S9({ t }) {
+  const cfg = [
+    ["embedding_dim", "128", "sumbu makna"],
+    ["ft_sg", "1", "Skip-Gram"],
+    ["ft_window", "5", "kiri + 5 kanan"],
+    ["ft_min_n", "3", "huruf minimum"],
+    ["ft_max_n", "6", "huruf maksimum"],
+    ["ft_min_count", "1", "typo 1× ikut dipelajari"],
+    ["ft_epochs", "15", "putaran latih"]
+  ];
+  const flow = [["Teks Medsos", "(Typo/Slang)"], ["Subword", "3–6 Huruf"], ["Skip-Gram", "128D"], ["Embedding", "(80×128,", "trainable=True)"], ["BiLSTM +", "Dual Pooling"], ["Dashboard", "Sentimen MBG"]];
+  const active = Math.floor(t * 1.4) % 6;
+  return /* @__PURE__ */ React.createElement("g", null, /* @__PURE__ */ React.createElement(In, { p: P(t, 0.3) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 30, s: 22, f: HEAD, w: 700 }, "Konfigurasi FastText di ", /* @__PURE__ */ React.createElement("tspan", { fontFamily: MONO, fill: C.cyan }, "class Config"))), cfg.map(([k, v, d], i) => {
+    const x = i < 4 ? 40 + i * 285 : 182 + (i - 4) * 285, y = i < 4 ? 68 : 208;
+    return /* @__PURE__ */ React.createElement(In, { key: k, p: P(t, 1 + i * 0.6) }, /* @__PURE__ */ React.createElement(Box, { x, y, w: 265, h: 122 }), /* @__PURE__ */ React.createElement(T, { x: x + 132, y: y + 26, s: 16, f: MONO, c: C.ice }, k), /* @__PURE__ */ React.createElement(T, { x: x + 132, y: y + 67, s: 38, f: HEAD, w: 700, c: C.amber }, v), /* @__PURE__ */ React.createElement(T, { x: x + 132, y: y + 104, s: 13, c: C.mute }, d));
+  }), flow.map((lines, i) => {
+    const x = 30 + i * 197, on = t > 14 && active === i;
+    return /* @__PURE__ */ React.createElement("g", { key: i }, /* @__PURE__ */ React.createElement(In, { p: P(t, 7 + i * 1) }, /* @__PURE__ */ React.createElement(Box, { x, y: 380, w: 160, h: 96, stroke: on ? C.amber : C.cyan, sw: on ? 3 : 1.5, fill: i === 5 ? C.blue : C.card }), lines.map((s, j) => /* @__PURE__ */ React.createElement(T, { key: s, x: x + 80, y: 428 + (j - (lines.length - 1) / 2) * 24, s: 15, w: 600 }, s))), i < 5 && /* @__PURE__ */ React.createElement(Draw, { d: `M ${x + 164} 428 L ${x + 190} 428`, p: P(t, 7.6 + i) }));
+  }), /* @__PURE__ */ React.createElement(In, { p: P(t, 18) }, /* @__PURE__ */ React.createElement(T, { x: 600, y: 524, s: 24, f: HEAD, w: 700, c: C.cyan }, "Terima kasih! · Kelompok 14")));
+}
+const VIEWS = [S1, S2, S3, S4, S5, S6, S7, S8, S9];
+function cueAt(i, local) {
+  const { subs, dur } = SCENES[i];
+  const total = subs.reduce((a, s) => a + s.length, 0);
+  let acc = 0;
+  for (const s of subs) {
+    acc += s.length / total * dur;
+    if (local < acc) return s;
+  }
+  return subs[subs.length - 1];
+}
+const rich = (s) => s.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).map((p, i) => p.startsWith("**") ? /* @__PURE__ */ React.createElement("strong", { key: i }, p.slice(2, -2)) : p.startsWith("*") ? /* @__PURE__ */ React.createElement("em", { key: i }, p.slice(1, -1)) : p);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const CSS = `
+html,body,#root{height:100%;margin:0;background:${C.bg}}
+.ft{height:100%;min-height:440px;display:grid;grid-template-rows:minmax(84px,12%) minmax(0,1fr) minmax(172px,20%);grid-template-columns:minmax(0,1fr);background:${C.bg};color:${C.text};font-family:${BODY};overflow:hidden;color-scheme:dark}
+.ft *{box-sizing:border-box}
+.ft header,.ft footer{padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px));background:${C.card};min-height:0}
+.ft header{border-bottom:1px solid ${C.line};display:flex;flex-direction:column;justify-content:center;gap:6px}
+.ft h1{margin:0;font:700 clamp(14px,2vw,21px)/1.25 ${HEAD};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ft h1 small{color:${C.cyan};font-size:.72em;margin-right:10px}
+.ft nav{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+.ft nav button{position:relative;overflow:hidden;padding:5px 2px 8px;font-size:12px;white-space:nowrap;text-overflow:ellipsis}
+.ft nav i{position:absolute;left:0;bottom:0;height:3px;background:${C.amber}}
+.ft button{font-family:inherit;color:${C.text};background:${C.bg};border:1px solid ${C.line};border-radius:8px;cursor:pointer;font-size:13px;padding:6px 12px}
+.ft button:hover{border-color:${C.cyan}}
+.ft button:focus-visible,.ft input:focus-visible{outline:2px solid ${C.amber};outline-offset:1px}
+.ft button[aria-pressed=true],.ft nav button[aria-current=step]{background:${C.blue};border-color:${C.ice}}
+.ft main{min-height:0;position:relative;padding:6px 10px}
+.ft main svg{width:100%;height:100%;display:block}
+.ft footer{border-top:1px solid ${C.line};display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:5px}
+.ft .sub{display:flex;align-items:center;justify-content:center;text-align:center;overflow-y:auto;min-height:0}
+.ft .sub p{margin:auto;max-width:960px;font-size:clamp(13px,1.45vw,18px);line-height:1.4}
+.ft .sub strong{color:${C.ice}}
+.ft .scrub{display:flex;align-items:center;gap:10px;font:12px ${MONO};color:${C.mute}}
+.ft input[type=range]{flex:1;min-width:0;accent-color:${C.cyan}}
+.ft .ctl{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
+.ft .hint{font-size:11px;color:${C.mute};margin-left:8px}
+@media (max-width:760px){.ft nav .lbl,.ft .hint{display:none}.ft button{padding:5px 8px;font-size:12px}.ft h1{white-space:normal;font-size:13px}}
+`;
+function FastTextVideoPlayer() {
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(() => !(typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+  const [speed, setSpeed] = useState(1);
+  const [showSub, setShowSub] = useState(true);
+  const timeRef = useRef(0);
+  timeRef.current = time;
+  useEffect(() => {
+    const l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;700&display=swap";
+    document.head.appendChild(l);
+    return () => l.remove();
+  }, []);
+  useEffect(() => {
+    if (!playing) return;
+    let raf, last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1e3));
+      last = now;
+      setTime((v) => Math.min(TOTAL, v + dt * speed));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, speed]);
+  useEffect(() => {
+    if (time >= TOTAL) setPlaying(false);
+  }, [time]);
+  let idx = 0;
+  while (idx < 8 && time >= STARTS[idx + 1]) idx++;
+  const local = time - STARTS[idx];
+  const jump = useCallback((i) => {
+    setTime(STARTS[clamp(i, 0, 8)]);
+    setPlaying(true);
+  }, []);
+  const toggle = useCallback(() => {
+    if (timeRef.current >= TOTAL) {
+      setTime(0);
+      setPlaying(true);
+    } else setPlaying((v) => !v);
+  }, []);
+  const current = useCallback(() => {
+    let i = 0;
+    while (i < 8 && timeRef.current >= STARTS[i + 1]) i++;
+    return i;
+  }, []);
+  useEffect(() => {
+    const down = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (!e.repeat) toggle();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        jump(current() + 1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        jump(current() - 1);
+      }
+    };
+    const up = (e) => {
+      if (e.code === "Space") e.preventDefault();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [toggle, jump, current]);
+  const View = VIEWS[idx];
+  return /* @__PURE__ */ React.createElement("div", { className: "ft" }, /* @__PURE__ */ React.createElement("style", null, CSS), /* @__PURE__ */ React.createElement("header", null, /* @__PURE__ */ React.createElement("h1", null, /* @__PURE__ */ React.createElement("small", null, "Scene ", idx + 1, "/9"), SCENES[idx].title), /* @__PURE__ */ React.createElement("nav", { "aria-label": "Daftar scene" }, SCENES.map((s, i) => /* @__PURE__ */ React.createElement("button", { key: s.short, onClick: () => jump(i), "aria-current": i === idx ? "step" : void 0, title: `Scene ${i + 1}: ${s.title}` }, i < idx ? "✓ " : "", i + 1, /* @__PURE__ */ React.createElement("span", { className: "lbl" }, " · ", s.short), /* @__PURE__ */ React.createElement("i", { style: { width: `${clamp((time - STARTS[i]) / s.dur) * 100}%` } }))))), /* @__PURE__ */ React.createElement("main", null, /* @__PURE__ */ React.createElement("svg", { viewBox: "0 0 1200 560", preserveAspectRatio: "xMidYMid meet", role: "img", "aria-label": SCENES[idx].title }, /* @__PURE__ */ React.createElement("defs", null, [C.cyan, C.amber, C.green].map((c) => /* @__PURE__ */ React.createElement("marker", { key: c, id: `ah-${c.slice(1)}`, viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "9", markerHeight: "9", markerUnits: "userSpaceOnUse", orient: "auto" }, /* @__PURE__ */ React.createElement("path", { d: "M0 0L10 5L0 10z", fill: c })))), /* @__PURE__ */ React.createElement("g", { key: idx, opacity: P(local, 0, 0.5) }, /* @__PURE__ */ React.createElement(View, { t: local })))), /* @__PURE__ */ React.createElement("footer", null, /* @__PURE__ */ React.createElement("div", { className: "sub" }, showSub && /* @__PURE__ */ React.createElement("p", null, rich(cueAt(idx, local)))), /* @__PURE__ */ React.createElement("div", { className: "scrub" }, /* @__PURE__ */ React.createElement("span", null, fmt(time)), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      id: "scrubber",
+      type: "range",
+      min: "0",
+      max: TOTAL,
+      step: "0.1",
+      value: time,
+      "aria-label": "Progress video",
+      onChange: (e) => setTime(Number(e.target.value))
+    }
+  ), /* @__PURE__ */ React.createElement("span", null, fmt(TOTAL))), /* @__PURE__ */ React.createElement("div", { className: "ctl" }, /* @__PURE__ */ React.createElement("button", { onClick: () => jump(idx - 1), disabled: idx === 0 }, "⏮ Prev"), /* @__PURE__ */ React.createElement("button", { onClick: toggle, style: { minWidth: 88, background: C.blue } }, playing ? "❚❚ Pause" : "▶ Play"), /* @__PURE__ */ React.createElement("button", { onClick: () => jump(idx + 1), disabled: idx === 8 }, "Next ⏭"), [0.75, 1, 1.25].map((s) => /* @__PURE__ */ React.createElement("button", { key: s, "aria-pressed": speed === s, onClick: () => setSpeed(s) }, s, "x")), /* @__PURE__ */ React.createElement("button", { "aria-pressed": showSub, onClick: () => setShowSub((v) => !v) }, "Subtitle"), /* @__PURE__ */ React.createElement("span", { className: "hint" }, "Space: play/pause · ← →: pindah scene"))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(/* @__PURE__ */ React.createElement(FastTextVideoPlayer, null));
+})();</script>
+</body></html>

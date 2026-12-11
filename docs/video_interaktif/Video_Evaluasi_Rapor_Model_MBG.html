@@ -1,0 +1,570 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Rapor Model Sentimen MBG</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>/* satu tampilan gelap; panggung 16:9, subtitle dan kontrol di bawahnya */
+:root{color-scheme:dark;--bg:#0B1120}html,body{height:100%}body{background:var(--bg);color:#E8EEF8}#root{height:100%}
+button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px solid #F59E0B;outline-offset:2px}</style>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+"use strict";
+const { useState, useEffect, useRef, useCallback } = React;
+/* ===== Warna & huruf ===== */
+const C = { bg: "#0B1120", panel: "#121B2E", line: "#26334D", text: "#E8EEF8", mute: "#94A3B8",
+    blue: "#38BDF8", gold: "#F59E0B", green: "#10B981", slate: "#94A3B8", red: "#F43F5E" };
+const DISPLAY = "'Space Grotesk', 'Segoe UI', sans-serif";
+const BODY = "Inter, 'Segoe UI', sans-serif";
+const MONO = "'JetBrains Mono', ui-monospace, monospace";
+/* ===== Angka evaluasi ===== */
+const TRAIN_ACC = [62.80, 73.55, 83.02, 88.81, 92.81, 95.44, 96.76, 97.19];
+const VAL_ACC = [71.38, 78.40, 82.22, 82.83, 80.83, 81.27, 78.49, 81.44];
+const TRAIN_LOSS = [0.8305, 0.6367, 0.4471, 0.3154, 0.2132, 0.1406, 0.1032, 0.0852];
+const VAL_LOSS = [0.7000, 0.5438, 0.4831, 0.4942, 0.5857, 0.6072, 0.7489, 0.7103];
+const CM = [[422, 42, 52], [26, 223, 11], [47, 25, 306]];
+const KELAS = ["Negatif", "Netral", "Positif"];
+const KC = [C.red, C.slate, C.green];
+const SUPPORT = [516, 260, 378];
+const PREDTOT = [495, 290, 369];
+const PREC = [85.25, 76.90, 82.93], REC = [81.78, 85.77, 80.95], F1 = [83.48, 81.09, 81.93];
+/* ===== Util ===== */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const p = (t, start, dur = 0.8) => ease((t - start) / dur);
+const lerp = (a, b, k) => a + (b - a) * k;
+const num = (v, d = 2) => v.toFixed(d).replace(".", ",");
+const ribu = v => Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+function T({ x, y, s = 18, c = C.text, w = 500, a = "start", f = BODY, o = 1, children, ...r }) {
+    return React.createElement("text", { x: x, y: y, fontSize: s, fill: c, fontWeight: w, textAnchor: a, fontFamily: f, opacity: o, ...r }, children);
+}
+function Box({ x, y, w, h, fill = C.panel, stroke = C.line, r = 14, sw = 1.5, o = 1, ...rest }) {
+    return React.createElement("rect", { x: x, y: y, width: w, height: h, rx: r, fill: fill, stroke: stroke, strokeWidth: sw, opacity: o, ...rest });
+}
+const Fade = ({ k, dy = 14, children }) => React.createElement("g", { opacity: k, transform: `translate(0 ${(1 - k) * dy})` }, children);
+const Title = ({ n, children }) => React.createElement("g", null,
+    React.createElement(T, { x: 50, y: 52, s: 14, c: C.blue, f: MONO, w: 700 }, `SCENE ${n} / 8`),
+    React.createElement(T, { x: 50, y: 90, s: 30, w: 700, f: DISPLAY }, children));
+/* ===== Scene 1 ===== */
+function Book({ x, y }) {
+    return React.createElement("g", { transform: `translate(${x} ${y})`, fill: "none", stroke: C.blue, strokeWidth: "3", strokeLinejoin: "round" },
+        React.createElement("path", { d: "M0 -16 C-10 -24 -24 -24 -32 -20 V18 C-24 14 -10 14 0 22 C10 14 24 14 32 18 V-20 C24 -24 10 -24 0 -16 Z" }),
+        React.createElement("path", { d: "M0 -16 V22" }));
+}
+function Watch({ x, y, t }) {
+    return React.createElement("g", { transform: `translate(${x} ${y})`, stroke: C.gold, strokeWidth: "3", fill: "none", strokeLinecap: "round" },
+        React.createElement("circle", { cy: "3", r: "22" }),
+        React.createElement("path", { d: "M-6 -26 H6 M0 -26 V-19" }),
+        React.createElement("line", { x1: "0", y1: "3", x2: 14 * Math.sin(t * 1.6), y2: 3 - 14 * Math.cos(t * 1.6) }));
+}
+function Lock({ x, y, k }) {
+    return React.createElement("g", { transform: `translate(${x} ${y})` },
+        React.createElement("path", { d: "M-13 -4 V-14 a13 13 0 0 1 26 0 V-4", fill: "none", stroke: C.gold, strokeWidth: "5", transform: `translate(0 ${-10 * (1 - k)})` }),
+        React.createElement("rect", { x: "-22", y: "-5", width: "44", height: "32", rx: "6", fill: C.gold }),
+        React.createElement("circle", { cy: "8", r: "4.5", fill: C.bg }),
+        React.createElement("rect", { x: "-2", y: "9", width: "4", height: "9", fill: C.bg }));
+}
+function ClassBar({ x, y, w, h }) {
+    const f = [.4474, .2254, .3272];
+    let cx = x;
+    return React.createElement("g", null, f.map((v, i) => { const s = React.createElement("rect", { key: i, x: cx, y: y, width: w * v, height: h, fill: KC[i] }); cx += w * v; return s; }));
+}
+function Scene1({ t }) {
+    const cut = p(t, 9, 2.5);
+    const rooms = [
+        { x: 50, w: 380, name: "Ruang Latihan", set: "Train · 80%", n: 9224, col: C.blue, note: ["Dipakai untuk belajar", "di setiap epoch"], at: 12 },
+        { x: 450, w: 380, name: "Ruang Try-Out", set: "Validation · 10%", n: 1153, col: C.gold, note: ["Memantau hasil", "di akhir tiap epoch"], at: 15 },
+        { x: 850, w: 380, name: "Ruang Ujian Akhir", set: "Blind Test · 10%", n: 1154, col: C.gold, note: ["Tidak ikut Tokenizer & FastText,", "tidak pernah dilihat saat latihan"], at: 18 },
+    ];
+    const gap = 14 * cut, W = 1180;
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 1 }, "Evaluasi yang jujur dimulai dari data yang terpisah"),
+        React.createElement(Fade, { k: p(t, .5) },
+            React.createElement(T, { x: 640, y: 143, s: 22, a: "middle", w: 600 },
+                ribu(11531 * p(t, .8, 2.5)),
+                " komentar unik \u00B7 0% duplikat"),
+            React.createElement(ClassBar, { x: 50, y: 162, w: W * .8 - gap, h: 46 }),
+            React.createElement(ClassBar, { x: 50 + W * .8, y: 162, w: W * .1 - gap / 2, h: 46 }),
+            React.createElement(ClassBar, { x: 50 + W * .9 + gap / 2, y: 162, w: W * .1 - gap / 2, h: 46 }),
+            cut > 0 && [50 + W * .8 - gap / 2, 50 + W * .9].map(cx => React.createElement("line", { key: cx, x1: cx, x2: cx, y1: 150, y2: 150 + 70 * cut, stroke: C.text, strokeWidth: "2", strokeDasharray: "5 4" }))),
+        React.createElement(Fade, { k: p(t, 4) }, [["Negatif 5.159 (44,74%)", C.red], ["Netral 2.599 (22,54%)", C.slate], ["Positif 3.773 (32,72%)", C.green]].map(([l, c], i) => React.createElement("g", { key: l },
+            React.createElement("rect", { x: 270 + i * 270, y: 231, width: 14, height: 14, rx: 3, fill: c }),
+            React.createElement(T, { x: 292 + i * 270, y: 244, s: 17 }, l)))),
+        rooms.map((r, i) => {
+            const k = p(t, r.at, 1.2), cx = r.x + r.w / 2;
+            return React.createElement(Fade, { key: r.name, k: k, dy: 30 },
+                React.createElement(Box, { x: r.x, y: 278, w: r.w, h: 400, stroke: i === 2 ? C.gold : C.line, sw: i === 2 ? 2.5 : 1.5 }),
+                i === 0 && React.createElement(Book, { x: cx, y: 324 }),
+                i === 1 && React.createElement(Watch, { x: cx, y: 322, t: t }),
+                i === 2 && React.createElement(Lock, { x: cx, y: 324, k: 1 - p(t, 21, .7) }),
+                React.createElement(T, { x: cx, y: 388, s: 23, a: "middle", w: 700, f: DISPLAY }, r.name),
+                React.createElement(T, { x: cx, y: 415, s: 16, a: "middle", c: C.mute }, r.set),
+                React.createElement(T, { x: cx, y: 478, s: 52, a: "middle", w: 700, f: MONO, c: r.col }, ribu(r.n * p(t, r.at, 2))),
+                React.createElement(ClassBar, { x: r.x + 40, y: 502, w: r.w - 80, h: 18 }),
+                React.createElement(T, { x: cx, y: 546, s: 14, a: "middle", c: C.mute }, "proporsi kelas sama (stratified)"),
+                r.note.map((n, j) => React.createElement(T, { key: n, x: cx, y: 594 + j * 26, s: 17, a: "middle" }, n)),
+                i === 2 && React.createElement(T, { x: cx, y: 655, s: 15, a: "middle", c: C.gold, f: MONO, o: p(t, 22) }, "Neg 516 \u00B7 Net 260 \u00B7 Pos 378"));
+        }));
+}
+/* ===== Scene 2 ===== */
+function Curve({ vals, k, X, Y, color, dash }) {
+    const n = Math.floor(k), frac = k - n;
+    const pts = vals.slice(0, n + 1).map((v, i) => [X(i), Y(v)]);
+    if (n < 7 && frac > 0)
+        pts.push([lerp(X(n), X(n + 1), frac), lerp(Y(vals[n]), Y(vals[n + 1]), frac)]);
+    return React.createElement("g", null,
+        React.createElement("polyline", { points: pts.map(q => q.join(",")).join(" "), fill: "none", stroke: color, strokeWidth: "3.5", strokeDasharray: dash, strokeLinejoin: "round" }),
+        vals.slice(0, n + 1).map((v, i) => React.createElement("circle", { key: i, cx: X(i), cy: Y(v), r: "4.5", fill: color })));
+}
+function Scene2({ t, ui, setUi }) {
+    const k = t < 13 ? 3 * clamp((t - 3) / 10) : t < 16 ? 3 : 3 + 4 * clamp((t - 16) / 8);
+    const A = { x: 100, w: 500 }, L = { x: 735, w: 480 }, top = 210, H = 300;
+    const XA = i => A.x + i * A.w / 7, XL = i => L.x + i * L.w / 7;
+    const YA = v => top + H - (v - 60) / 40 * H, YL = v => top + H - v / 0.9 * H;
+    const over = p(t, 19, 1.5), drop = p(t, 25, 1.2), rew = p(t, 28, 2.5);
+    const hov = ui.epoch;
+    const mx = lerp(XA(7), XA(3), rew), my = lerp(YA(VAL_ACC[7]), YA(VAL_ACC[3]), rew);
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 2 }, "Kurva 8 epoch dan EarlyStopping"),
+        React.createElement("g", null,
+            React.createElement("line", { x1: 840, x2: 885, y1: 80, y2: 80, stroke: C.blue, strokeWidth: "4" }),
+            React.createElement(T, { x: 895, y: 86, s: 16 }, "Train"),
+            React.createElement("line", { x1: 985, x2: 1030, y1: 80, y2: 80, stroke: C.gold, strokeWidth: "4", strokeDasharray: "9 6" }),
+            React.createElement(T, { x: 1040, y: 86, s: 16 }, "Validation")),
+        React.createElement(Box, { x: 50, y: 120, w: 580, h: 440 }),
+        React.createElement(Box, { x: 650, y: 120, w: 580, h: 440 }),
+        React.createElement(T, { x: 75, y: 158, s: 20, w: 700, f: DISPLAY }, "Accuracy (%)"),
+        React.createElement(T, { x: 675, y: 158, s: 20, w: 700, f: DISPLAY }, "Loss"),
+        React.createElement("rect", { x: XA(3), y: top, width: (XA(7) - XA(3)) * over, height: H, fill: C.red, opacity: .11 }),
+        React.createElement(T, { x: (XA(3) + XA(7)) / 2, y: 190, s: 15, a: "middle", c: C.red, w: 600, o: over }, "Gejala mulai menghafal (overfitting)"),
+        [60, 70, 80, 90, 100].map(v => React.createElement("g", { key: v },
+            React.createElement("line", { x1: A.x, x2: A.x + A.w, y1: YA(v), y2: YA(v), stroke: C.line }),
+            React.createElement(T, { x: A.x - 14, y: YA(v) + 5, s: 13, a: "end", c: C.mute, f: MONO }, v))),
+        [0, .3, .6, .9].map(v => React.createElement("g", { key: v },
+            React.createElement("line", { x1: L.x, x2: L.x + L.w, y1: YL(v), y2: YL(v), stroke: C.line }),
+            React.createElement(T, { x: L.x - 14, y: YL(v) + 5, s: 13, a: "end", c: C.mute, f: MONO }, num(v, 1)))),
+        [0, 1, 2, 3, 4, 5, 6, 7].map(i => React.createElement("g", { key: i },
+            React.createElement(T, { x: XA(i), y: top + H + 24, s: 14, a: "middle", c: i === 3 ? C.gold : C.mute, f: MONO }, i + 1),
+            React.createElement(T, { x: XL(i), y: top + H + 24, s: 14, a: "middle", c: i === 3 ? C.gold : C.mute, f: MONO }, i + 1))),
+        React.createElement(T, { x: A.x + A.w / 2, y: top + H + 46, s: 13, a: "middle", c: C.mute }, "Epoch"),
+        React.createElement(T, { x: L.x + L.w / 2, y: top + H + 46, s: 13, a: "middle", c: C.mute }, "Epoch"),
+        t >= 3 && React.createElement("g", null,
+            React.createElement(Curve, { vals: TRAIN_ACC, k: k, X: XA, Y: YA, color: C.blue }),
+            React.createElement(Curve, { vals: VAL_ACC, k: k, X: XA, Y: YA, color: C.gold, dash: "9 6" }),
+            React.createElement(Curve, { vals: TRAIN_LOSS, k: k, X: XL, Y: YL, color: C.blue }),
+            React.createElement(Curve, { vals: VAL_LOSS, k: k, X: XL, Y: YL, color: C.gold, dash: "9 6" })),
+        k >= 3 && React.createElement("g", { opacity: p(t, 13) },
+            React.createElement("line", { x1: XA(3), x2: XA(3), y1: top, y2: top + H, stroke: C.gold, strokeDasharray: "3 5" }),
+            React.createElement("circle", { cx: XA(3), cy: YA(VAL_ACC[3]), r: 10 + 3 * Math.sin(t * 4), fill: "none", stroke: C.gold, strokeWidth: "2.5" }),
+            React.createElement("line", { x1: XL(3), x2: XL(3), y1: top, y2: top + H, stroke: C.gold, strokeDasharray: "3 5" })),
+        React.createElement(T, { x: XL(2), y: 190, s: 14, a: "middle", c: C.mute, o: p(t, 22) }, "Val loss terendah: epoch 3 (0,4831)"),
+        drop > 0 && React.createElement("g", { opacity: drop * (1 - p(t, 31, 1)), transform: `translate(${XA(7) - 8} ${lerp(130, 300, drop)})` },
+            React.createElement("path", { d: "M0 -30 L26 -20 V4 C26 20 14 29 0 35 C-14 29 -26 20 -26 4 V-20 Z", fill: C.panel, stroke: C.gold, strokeWidth: "3" }),
+            React.createElement("path", { d: "M-11 2 L-3 11 L13 -9", fill: "none", stroke: C.gold, strokeWidth: "4" })),
+        rew > 0 && React.createElement("circle", { cx: mx, cy: my, r: "9", fill: C.gold, stroke: C.text, strokeWidth: "2" }),
+        [0, 1, 2, 3, 4, 5, 6, 7].map(i => React.createElement("g", { key: i }, [XA, XL].map((X, j) => React.createElement("rect", { key: j, x: X(i) - 28, y: top, width: 56, height: H + 30, fill: "transparent", style: { cursor: "pointer" }, onMouseEnter: () => setUi({ epoch: i }), onClick: () => setUi({ epoch: i }), onMouseLeave: () => setUi({ epoch: null }) })))),
+        (() => {
+            const i = hov != null ? hov : Math.floor(k + 1e-6);
+            return t >= 3 && React.createElement(T, { x: 640, y: 592, s: 17, a: "middle", f: MONO }, `Epoch ${i + 1}  |  Acc: train ${num(TRAIN_ACC[i])}% · val ${num(VAL_ACC[i])}%  |  Loss: train ${num(TRAIN_LOSS[i], 4)} · val ${num(VAL_LOSS[i], 4)}`);
+        })(),
+        React.createElement(Fade, { k: p(t, 29) },
+            React.createElement(Box, { x: 50, y: 614, w: 580, h: 76, stroke: C.gold, sw: 2 }),
+            React.createElement(T, { x: 340, y: 646, s: 18, a: "middle", w: 700, c: C.gold, f: MONO }, "EarlyStopping(patience=4)"),
+            React.createElement(T, { x: 340, y: 673, s: 16, a: "middle" }, "restore_best_weights=True \u2192 bobot kembali ke epoch 4")),
+        React.createElement(Fade, { k: p(t, 33) },
+            React.createElement(Box, { x: 650, y: 614, w: 580, h: 76, stroke: C.green, sw: 2 }),
+            React.createElement(T, { x: 940, y: 646, s: 19, a: "middle", w: 700 }, "Val epoch 4: 82,83% \u2248 Blind Test: 82,41%"),
+            React.createElement(T, { x: 940, y: 673, s: 17, a: "middle", c: C.green, w: 600 }, "Selisih hanya 0,42 poin persentase")));
+}
+/* ===== Scene 3 ===== */
+const CELL_NOTE = {
+    "0-2": ["Sel meleset terbesar.", "Dugaan: sarkasme memuji,", "mis. “wah hebat banget…”"],
+};
+function Scene3({ t, ui, setUi }) {
+    const gx = 225, gy = 215, cw = 170, ch = 118;
+    const sel = ui.cell;
+    const rev = (i, j) => i === j ? p(t, 8 + i * 4, 1) : p(t, 3 + (i * 3 + j) * .25, .6);
+    const sar = p(t, 31, 1) * (1 - p(t, 44, 1));
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 3 }, "Confusion Matrix 3 \u00D7 3 pada 1.154 soal uji"),
+        React.createElement(T, { x: gx + cw * 1.5, y: 148, s: 17, a: "middle", c: C.mute, w: 600 }, "PREDIKSI MODEL \u2192"),
+        React.createElement(T, { x: 62, y: gy + ch * 1.5, s: 17, a: "middle", c: C.mute, w: 600, transform: `rotate(-90 62 ${gy + ch * 1.5})` }, "LABEL ASLI \u2192"),
+        KELAS.map((n, j) => React.createElement(T, { key: n, x: gx + cw * j + cw / 2, y: 194, s: 20, a: "middle", w: 700, c: KC[j], f: DISPLAY }, n)),
+        KELAS.map((n, i) => React.createElement("g", { key: n },
+            React.createElement(T, { x: gx - 20, y: gy + ch * i + 54, s: 20, a: "end", w: 700, c: KC[i], f: DISPLAY }, n),
+            React.createElement(T, { x: gx - 20, y: gy + ch * i + 80, s: 15, a: "end", c: C.mute },
+                SUPPORT[i],
+                " soal"))),
+        CM.map((row, i) => row.map((v, j) => {
+            const d = i === j, k = rev(i, j), active = sel === `${i}-${j}`, hi = active || (i === 0 && j === 2 && sar > .2);
+            const alpha = d ? .3 + .55 * (v / 422) : .08 + .5 * (v / 422);
+            return React.createElement("g", { key: j, style: { cursor: "pointer" }, onClick: () => setUi({ cell: active ? null : `${i}-${j}` }), role: "button", tabIndex: 0, "aria-label": `Asli ${KELAS[i]}, diprediksi ${KELAS[j]}: ${v}`, onKeyDown: e => { if (e.key === "Enter") {
+                    setUi({ cell: `${i}-${j}` });
+                } } },
+                React.createElement(Box, { x: gx + cw * j + 4, y: gy + ch * i + 4, w: cw - 8, h: ch - 8, r: 10, stroke: "none" }),
+                React.createElement("rect", { x: gx + cw * j + 4, y: gy + ch * i + 4, width: cw - 8, height: ch - 8, rx: 10, fill: d ? C.green : C.red, opacity: alpha * k, stroke: hi ? C.gold : d ? C.green : "none", strokeWidth: hi ? 4 : 2 }),
+                hi && React.createElement("rect", { x: gx + cw * j + 4, y: gy + ch * i + 4, width: cw - 8, height: ch - 8, rx: 10, fill: "none", stroke: C.gold, strokeWidth: "4" }),
+                React.createElement(T, { x: gx + cw * j + cw / 2, y: gy + ch * i + 66, s: d ? 44 : 32, a: "middle", w: 700, f: MONO, o: k }, v),
+                React.createElement(T, { x: gx + cw * j + cw / 2, y: gy + ch * i + 93, s: 14, a: "middle", o: k },
+                    num(v / SUPPORT[i] * 100, 1),
+                    "% baris"));
+        })),
+        React.createElement(T, { x: gx + cw * 1.5, y: 600, s: 15, a: "middle", c: C.mute }, "Hijau = tepat \u00B7 Merah = meleset \u00B7 Klik kotak untuk rinciannya"),
+        React.createElement(Box, { x: 790, y: 140, w: 440, h: 310 }),
+        React.createElement(T, { x: 1010, y: 178, s: 18, a: "middle", c: C.mute }, "Jumlahkan diagonalnya"),
+        React.createElement(T, { x: 1010, y: 235, s: 32, a: "middle", w: 700, f: MONO },
+            React.createElement("tspan", { opacity: p(t, 9) }, "422"),
+            React.createElement("tspan", { opacity: p(t, 13) }, " + 223"),
+            React.createElement("tspan", { opacity: p(t, 17) }, " + 306")),
+        React.createElement(Fade, { k: p(t, 20) },
+            React.createElement(T, { x: 1010, y: 296, s: 26, a: "middle", w: 700, c: C.green }, "= 951 tebakan tepat")),
+        React.createElement(Fade, { k: p(t, 23) },
+            React.createElement("line", { x1: 850, x2: 1170, y1: 320, y2: 320, stroke: C.line, strokeWidth: "2" }),
+            React.createElement(T, { x: 1010, y: 352, s: 20, a: "middle", f: MONO }, "951 / 1.154 soal")),
+        React.createElement(Fade, { k: p(t, 26) },
+            React.createElement(T, { x: 1010, y: 420, s: 52, a: "middle", w: 700, c: C.green, f: MONO }, "82,41%")),
+        React.createElement(Box, { x: 790, y: 470, w: 440, h: 190, stroke: sel || sar > .2 ? C.gold : C.line }),
+        sel ? (() => {
+            const [i, j] = sel.split("-").map(Number), d = i === j;
+            return React.createElement("g", null,
+                React.createElement(T, { x: 815, y: 507, s: 19, w: 700, c: d ? C.green : C.red },
+                    d ? "Tebakan tepat" : "Tebakan meleset",
+                    ": ",
+                    CM[i][j],
+                    " kalimat"),
+                React.createElement(T, { x: 815, y: 540, s: 16 },
+                    "Asli ",
+                    KELAS[i],
+                    ", diprediksi ",
+                    KELAS[j]),
+                React.createElement(T, { x: 815, y: 568, s: 15, c: C.mute },
+                    num(CM[i][j] / SUPPORT[i] * 100),
+                    "% dari ",
+                    SUPPORT[i],
+                    " soal asli ",
+                    KELAS[i]),
+                React.createElement(T, { x: 815, y: 593, s: 15, c: C.mute },
+                    num(CM[i][j] / PREDTOT[j] * 100),
+                    "% dari ",
+                    PREDTOT[j],
+                    " tebakan ",
+                    KELAS[j]),
+                CELL_NOTE[sel] && React.createElement(T, { x: 815, y: 628, s: 15, c: C.gold }, "Sebagian diduga sarkasme memuji."));
+        })()
+            : sar > 0 ? React.createElement("g", { opacity: sar },
+                React.createElement(T, { x: 815, y: 508, s: 19, w: 700, c: C.gold }, "52 Negatif terbaca Positif"),
+                CELL_NOTE["0-2"].map((l, i) => React.createElement(T, { key: l, x: 815, y: 546 + i * 30, s: 17 }, l)))
+                : React.createElement("g", null, ["Baris = label asli", "Kolom = prediksi model", "Diagonal = prediksi sama dengan label"].map((l, i) => React.createElement(T, { key: l, x: 815, y: 522 + i * 38, s: 17, c: C.mute }, l))));
+}
+/* ===== Scene 4 ===== */
+function Dots({ x, y, lit, color, k }) {
+    const n = Math.round(lit * k);
+    return React.createElement("g", null, Array.from({ length: 100 }, (_, i) => React.createElement("circle", { key: i, cx: x + (i % 10) * 24, cy: y + Math.floor(i / 10) * 24, r: "8.5", fill: i < n ? color : "none", stroke: i < n ? color : C.mute, strokeWidth: "1.5" })));
+}
+function Scene4({ t, ui, setUi }) {
+    const auto = ui.kelas == null;
+    const pi = auto ? 0 : ui.kelas, ri = auto ? 1 : ui.kelas;
+    const cards = [
+        { x: 50, title: "Precision", sub: "Ketepatan tembakan", i: pi, v: PREC[pi], hit: CM[pi][pi], den: PREDTOT[pi], at: 3, q: [`Dari semua yang ditebak ${KELAS[pi]},`, "berapa yang benar?"] },
+        { x: 380, title: "Recall", sub: "Daya jaring radar", i: ri, v: REC[ri], hit: CM[ri][ri], den: SUPPORT[ri], at: 11, q: [`Dari semua yang aslinya ${KELAS[ri]},`, "berapa yang tertangkap?"] },
+    ];
+    const base = 560, sc = 3.0;
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 4 }, "Precision, Recall, dan Macro F1"),
+        React.createElement(T, { x: 715, y: 141, s: 15, a: "end", c: C.mute }, "Lihat per kelas:"),
+        ["Otomatis", ...KELAS].map((n, i) => {
+            const on = i === 0 ? auto : ui.kelas === i - 1;
+            const bx = 730 + i * 127;
+            return React.createElement("g", { key: n, style: { cursor: "pointer" }, role: "button", tabIndex: 0, onClick: () => setUi({ kelas: i === 0 ? null : i - 1 }), onKeyDown: e => e.key === "Enter" && setUi({ kelas: i === 0 ? null : i - 1 }) },
+                React.createElement(Box, { x: bx, y: 119, w: 119, h: 34, r: 17, fill: on ? C.blue : C.panel }),
+                React.createElement(T, { x: bx + 59.5, y: 141, s: 15, a: "middle", w: 600, c: on ? C.bg : C.text }, n));
+        }),
+        cards.map(c => React.createElement(Fade, { key: c.title, k: p(t, c.at) },
+            React.createElement(Box, { x: c.x, y: 175, w: 310, h: 515 }),
+            React.createElement(T, { x: c.x + 155, y: 212, s: 25, a: "middle", w: 700, f: DISPLAY, c: C.blue }, c.title),
+            React.createElement(T, { x: c.x + 155, y: 237, s: 15, a: "middle", c: C.mute }, c.sub),
+            c.q.map((l, j) => React.createElement(T, { key: l, x: c.x + 155, y: 272 + j * 23, s: 15.5, a: "middle" }, l)),
+            React.createElement(Dots, { x: c.x + 47, y: 330, lit: c.v, color: KC[c.i], k: p(t, c.at + 1, 3) }),
+            React.createElement(T, { x: c.x + 155, y: 590, s: 14, a: "middle", c: C.mute },
+                "\u2248 ",
+                Math.round(c.v),
+                " dari tiap 100 titik menyala"),
+            React.createElement(T, { x: c.x + 155, y: 636, s: 36, a: "middle", w: 700, f: MONO },
+                num(c.v),
+                "%"),
+            React.createElement(T, { x: c.x + 155, y: 668, s: 15, a: "middle", c: C.mute },
+                KELAS[c.i],
+                ": ",
+                c.hit,
+                " / ",
+                c.den))),
+        React.createElement(Fade, { k: p(t, 19) },
+            React.createElement(Box, { x: 710, y: 175, w: 520, h: 515 }),
+            React.createElement(T, { x: 970, y: 212, s: 25, a: "middle", w: 700, f: DISPLAY, c: C.blue }, "F1-Score"),
+            React.createElement(T, { x: 970, y: 237, s: 15, a: "middle", c: C.mute }, "Penyeimbang Precision dan Recall (rata-rata harmonik)"),
+            F1.map((v, i) => {
+                const h = v * sc * p(t, 20 + i * 1.5, 1.8), bx = 762 + i * 145, dim = !auto && ui.kelas !== i;
+                return React.createElement("g", { key: i, opacity: dim ? .35 : 1 },
+                    React.createElement("rect", { x: bx, y: base - h, width: 96, height: h, rx: 5, fill: KC[i] }),
+                    React.createElement(T, { x: bx + 48, y: base - h - 12, s: 21, a: "middle", w: 700, f: MONO },
+                        num(v),
+                        "%"),
+                    React.createElement(T, { x: bx + 48, y: base + 27, s: 17, a: "middle", w: 600 }, KELAS[i]));
+            }),
+            React.createElement("line", { x1: 740, x2: 1200, y1: base, y2: base, stroke: C.mute }),
+            React.createElement("line", { x1: 740, x2: 1200, y1: base - 80 * sc, y2: base - 80 * sc, stroke: C.gold, strokeWidth: "2", strokeDasharray: "7 6" }),
+            React.createElement(T, { x: 970, y: 260, s: 14, a: "middle", c: C.gold }, "Garis putus-putus emas = batas 80%")),
+        (() => {
+            const k = p(t, 28, .7);
+            return React.createElement("g", { opacity: k, transform: `translate(970 641) scale(${1 + (1 - k) * .35}) rotate(-1.5)` },
+                React.createElement(Box, { x: -225, y: -37, w: 450, h: 74, fill: C.bg, stroke: C.green, sw: 3 }),
+                React.createElement(T, { x: 0, y: -6, s: 25, a: "middle", w: 700, c: C.green, f: DISPLAY }, "Macro F1-Score = 82,17%"),
+                React.createElement(T, { x: 0, y: 22, s: 14, a: "middle", f: MONO }, "(83,48 + 81,09 + 81,93) \u00F7 3"));
+        })());
+}
+/* ===== Scene 5 ===== */
+function Scene5({ t }) {
+    const cut = p(t, 5, 2.5);
+    const full = 500;
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 5 }, "class_weight='balanced' vs Undersampling"),
+        React.createElement(Fade, { k: p(t, 1) },
+            React.createElement(Box, { x: 50, y: 130, w: 580, h: 495, stroke: C.red }),
+            React.createElement(T, { x: 340, y: 172, s: 24, a: "middle", w: 700, c: C.red, f: DISPLAY }, "Skenario A: Undersampling"),
+            React.createElement(T, { x: 340, y: 202, s: 16, a: "middle", c: C.mute }, "Jumlah tiap kelas disamakan (\u00B11.487 baris per kelas)"),
+            React.createElement("rect", { x: 90, y: 240, width: full * .387, height: 44, fill: C.blue }),
+            React.createElement("rect", { x: 90 + full * .387, y: 240 + 46 * cut, width: full * .613, height: 44, fill: C.red, opacity: 1 - .75 * cut }),
+            React.createElement("g", { transform: `translate(${90 + full * .387} 232)`, stroke: C.text, strokeWidth: "3", fill: "none", opacity: p(t, 3) },
+                React.createElement("path", { d: `M${-10 - 4 * Math.sin(t * 5)} -12 L6 18 M${10 + 4 * Math.sin(t * 5)} -12 L-6 18` }),
+                React.createElement("circle", { cx: "-9", cy: "24", r: "6" }),
+                React.createElement("circle", { cx: "9", cy: "24", r: "6" })),
+            React.createElement(T, { x: 340, y: 365, s: 18, a: "middle", o: cut }, "Tersisa 4.460 baris \u00B7 sekitar 61% baris dibuang"),
+            React.createElement(T, { x: 340, y: 396, s: 16, a: "middle", c: C.mute, o: p(t, 8) }, "Kosakata yang dipelajari FastText ikut menyusut"),
+            React.createElement(Fade, { k: p(t, 10) },
+                React.createElement(T, { x: 340, y: 535, s: 76, a: "middle", w: 700, c: C.red, f: MONO },
+                    num(lerp(82.41, 71.08, p(t, 10, 2))),
+                    "%"),
+                React.createElement(T, { x: 340, y: 575, s: 17, a: "middle", c: C.mute }, "Test Accuracy"))),
+        React.createElement(Fade, { k: p(t, 14) },
+            React.createElement(Box, { x: 650, y: 130, w: 580, h: 495, stroke: C.green }),
+            React.createElement(T, { x: 940, y: 172, s: 24, a: "middle", w: 700, c: C.green, f: DISPLAY }, "Skenario B: Data penuh + bobot kelas"),
+            React.createElement(T, { x: 940, y: 202, s: 16, a: "middle", c: C.mute }, "11.531 baris dipertahankan 100%"),
+            React.createElement("rect", { x: 690, y: 240, width: full, height: 44, fill: C.blue }),
+            React.createElement(T, { x: 940, y: 325, s: 16, a: "middle" }, "Penalti loss per kelas (perkiraan dari proporsi kelas)"),
+            [["Negatif", 0.75, C.red], ["Netral", 1.48, C.slate], ["Positif", 1.02, C.green]].map(([n, v, c], i) => React.createElement("g", { key: n },
+                React.createElement(T, { x: 770, y: 362 + i * 32, s: 16, a: "end" }, n),
+                React.createElement("rect", { x: 785, y: 348 + i * 32, width: v * 200 * p(t, 16 + i * .7, 1.5), height: 18, rx: 4, fill: c }),
+                React.createElement(T, { x: 795 + v * 200, y: 363 + i * 32, s: 15, f: MONO, o: p(t, 18) },
+                    "\u2248",
+                    num(v),
+                    "\u00D7"))),
+            React.createElement(Fade, { k: p(t, 20) },
+                React.createElement(T, { x: 940, y: 535, s: 76, a: "middle", w: 700, c: C.green, f: MONO },
+                    num(lerp(71.08, 82.41, p(t, 20, 2))),
+                    "%"),
+                React.createElement(T, { x: 940, y: 575, s: 17, a: "middle", c: C.mute }, "Test Accuracy"))),
+        React.createElement(Fade, { k: p(t, 24) },
+            React.createElement(Box, { x: 440, y: 650, w: 400, h: 46, r: 23, fill: C.bg, stroke: C.gold, sw: 2 }),
+            React.createElement(T, { x: 640, y: 680, s: 19, a: "middle", w: 700, c: C.gold }, "Selisih +11,33 poin persentase")));
+}
+/* ===== Scene 6 ===== */
+const MODELS = [["TF-IDF + Logistic Regression", C.slate], ["TF-IDF + Linear SVM", C.slate], ["Pure FastText + BiLSTM (Kita)", C.blue]];
+function Scene6({ t }) {
+    const rounds = [
+        { y: 135, title: "Ronde 1 · Test Accuracy", v: [75.13, 77.04, 82.41], at: 3, badge: "+5,37 poin vs SVM · +7,28 poin vs LR", bat: 11 },
+        { y: 420, title: "Ronde 2 · F1 kelas Netral (tersulit bagi baseline)", v: [65.94, 66.93, 81.09], at: 17, badge: "+14,16 poin vs SVM · +15,15 poin vs LR", bat: 25 },
+    ];
+    const x0 = 390, W = 720;
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 6 }, "Adu tanding di 1.154 soal uji yang sama"),
+        rounds.map(r => React.createElement(Fade, { key: r.y, k: p(t, r.at - 2) },
+            React.createElement(Box, { x: 50, y: r.y, w: 1180, h: 265 }),
+            React.createElement(T, { x: 78, y: r.y + 38, s: 21, w: 700, f: DISPLAY }, r.title),
+            MODELS.map(([n, c], i) => {
+                const k = p(t, r.at + i * 1.8, 2.2), y = r.y + 62 + i * 49;
+                return React.createElement("g", { key: n },
+                    React.createElement(T, { x: x0 - 18, y: y + 23, s: 17, a: "end", w: i === 2 ? 700 : 500, c: i === 2 ? C.blue : C.text }, n),
+                    React.createElement("rect", { x: x0, y: y, width: W * r.v[i] / 100 * k, height: 34, rx: 5, fill: c, opacity: i === 2 ? 1 : .65 }),
+                    React.createElement(T, { x: x0 + W * r.v[i] / 100 * k + 14, y: y + 24, s: 20, w: 700, f: MONO, o: k },
+                        num(r.v[i] * k),
+                        "%"));
+            }),
+            React.createElement(T, { x: x0, y: r.y + 235, s: 19, w: 700, c: C.green, o: p(t, r.bat) }, r.badge),
+            React.createElement(T, { x: 1202, y: r.y + 235, s: 13, a: "end", c: C.mute }, "skala batang mulai dari 0%"))),
+        React.createElement(Fade, { k: p(t, 29) },
+            React.createElement(T, { x: 640, y: 707, s: 16, a: "middle", c: C.mute }, "Macro F1 \u2014 LR: 73,96% \u00B7 SVM: 75,43% \u00B7 Pure FastText + BiLSTM: 82,17%")));
+}
+/* ===== Scene 7 ===== */
+function Scene7({ t }) {
+    const cards = [
+        { n: "Sarkasme lelucon percakapan", q: ["“mbg bagus banget deh.", "tapi aku boong hahaha”"], res: "Terbaca: Positif", why: ["Ejaan gaul “boong” hanya", "muncul 5 kali di korpus.", "Pola membatalkan ucapan", "sendiri langka di berita", "kebijakan."] },
+        { n: "Retoris bertanda baca", q: ["“Bagus? Tidak!”"], res: "Konteks tanya-jawab hilang", why: ["Tanda baca ? dan !", "dihapus saat pembersihan", "teks, sehingga model tidak", "melihat pola tanya lalu", "jawab."] },
+        { n: "Label latih weak supervision", q: ["Label data latih berbasis", "weak supervision"], res: "Langkah berikutnya", why: ["Verifikasi manusia", "(Human-in-the-Loop)", "atau fine-tuning", "IndoBERT."] },
+    ];
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 7 }, "Di mana batas kemampuan model?"),
+        cards.map((c, i) => {
+            const x = 50 + i * 400, cx = x + 190, col = i === 2 ? C.blue : C.red;
+            return React.createElement(Fade, { key: c.n, k: p(t, 1.5 + i * 5, 1.2), dy: 30 },
+                React.createElement(Box, { x: x, y: 145, w: 380, h: 505 }),
+                React.createElement(T, { x: cx, y: 192, s: 21, a: "middle", w: 700, f: DISPLAY }, c.n),
+                React.createElement(Box, { x: x + 24, y: 224, w: 332, h: 112, fill: C.bg }),
+                c.q.map((l, j) => React.createElement(T, { key: l, x: cx, y: (c.q.length === 1 ? 287 : 272) + j * 32, s: 19, a: "middle", f: i < 2 ? MONO : BODY, style: { fontSize: i < 2 ? 17 : 19 } }, l)),
+                React.createElement(Box, { x: x + 44, y: 362, w: 292, h: 46, r: 23, fill: "none", stroke: col, sw: 2 }),
+                React.createElement(T, { x: cx, y: 391, s: 17, a: "middle", w: 700, c: col }, c.res),
+                c.why.map((l, j) => React.createElement(T, { key: l, x: cx, y: 460 + j * 33, s: 18, a: "middle" }, l)));
+        }),
+        React.createElement(T, { x: 640, y: 692, s: 16, a: "middle", c: C.mute, o: p(t, 17) }, "Temuan ini menjadi peta jalan penyempurnaan berikutnya."));
+}
+/* ===== Scene 8 ===== */
+function Scene8({ t }) {
+    const b = [
+        { l: "Test Accuracy", v: "82,41%", s: "951 / 1.154 Blind Test", c: C.green },
+        { l: "Macro F1-Score", v: "82,17%", s: "Semua kelas di atas 81%", c: C.blue },
+        { l: "Keunggulan vs SVM", v: "+5,37", s: "poin akurasi · +14,16 poin F1 Netral", c: C.gold },
+        { l: "Ukuran & Kecepatan", v: "30,8 MB", s: "< 100 ms di CPU Docker", c: C.text },
+    ];
+    return React.createElement("g", null,
+        React.createElement(Title, { n: 8 }, "Rapor akhir model"),
+        React.createElement(T, { x: 640, y: 170, s: 24, a: "middle", c: C.mute, o: p(t, .5) }, "Pure FastText + BiLSTM \u00B7 Analisis Sentimen Program MBG"),
+        b.map((m, i) => {
+            const x = 50 + i * 300, k = p(t, 1 + i * 1.1, .9);
+            return React.createElement(Fade, { key: m.l, k: k, dy: 40 },
+                React.createElement(Box, { x: x, y: 220, w: 280, h: 300, stroke: m.c, sw: 2.5 }),
+                React.createElement(T, { x: x + 140, y: 275, s: 19, a: "middle", w: 600 }, m.l),
+                React.createElement(T, { x: x + 140, y: 390, s: 50, a: "middle", w: 700, f: MONO, c: m.c }, m.v),
+                React.createElement(T, { x: x + 140, y: 468, s: i === 2 ? 13.5 : 15, a: "middle", c: C.mute }, m.s));
+        }),
+        React.createElement(Fade, { k: p(t, 7) },
+            React.createElement(T, { x: 640, y: 600, s: 24, a: "middle", w: 700, f: DISPLAY }, "Mesin analitik untuk Dashboard Sentimen MBG")));
+}
+/* ===== Daftar scene + narasi ===== */
+const SCENES = [
+    { name: "Blind Test", dur: 30, comp: Scene1, nar: ["Angka akurasi setinggi apa pun tidak ada artinya jika ujiannya bocor.", "Karena itu, sebelum evaluasi dimulai, seluruh sebelas ribu lima ratus tiga puluh satu komentar dibersihkan dari duplikat dan dibagi secara proporsional:", "80 persen untuk belajar, 10 persen untuk pemantau tiap putaran,", "dan 10 persen atau 1.154 kalimat dikunci rapat sebagai Ujian Akhir yang sama sekali belum pernah dilihat oleh model!"] },
+    { name: "Kurva Epoch", dur: 40, comp: Scene2, nar: ["Lihat bagaimana kurva belajar model ini tumbuh secara wajar, dimulai dari 62,8 persen di Epoch pertama karena bebas dari contekan kamus,", "lalu naik sehat hingga puncak validasi 82,83 persen di Epoch ke-4.", "Begitu di Epoch 5 hingga 8 terlihat tanda-tanda mulai menghafal, penjaga EarlyStopping menghentikan latihan dan menarik kembali bobot terbaik dari Epoch ke-4.", "Hasilnya terbukti stabil: selisih nilai validasi dan ujian akhir hanya terpaut 0,42 poin persentase!"] },
+    { name: "Confusion Matrix", dur: 45, comp: Scene3, nar: ["Untuk melihat ketepatan model secara transparan, kita membedah Confusion Matrix pada 1.154 soal uji.", "Kotak diagonal menunjukkan tebakan yang tepat sasaran: 422 komentar Negatif, 223 Netral, dan 306 Positif berhasil ditebak dengan benar,", "total 951 jawaban tepat atau setara 82,41 persen akurasi!", "Kotak di luar diagonal juga memberi petunjuk jujur: sebagian kesalahan diduga terjadi ketika kalimat keluhan dibungkus pujian sarkasme halus."] },
+    { name: "Macro F1", dur: 40, comp: Scene4, nar: ["Karena jumlah komentar Negatif hampir dua kali lipat komentar Netral, melihat angka Accuracy saja bisa menipu jika model menganaktirikan kelas kecil.", "Karena itu kami mengukur Precision atau ketepatan tebakan, Recall atau daya tangkap model, serta F1-Score.", "Rata-rata F1 ketiga kelas, atau Macro F1, mencapai 82,17 persen,", "dengan ketiga kelas sama-sama kokoh di atas 81 persen, tanda bahwa performa model seimbang di semua kategori!"] },
+    { name: "Class Weight", dur: 30, comp: Scene5, nar: ["Dalam perjalanan eksperimen, kami juga menguji teknik undersampling yang memangkas data menjadi 4.460 baris agar jumlah tiap kelas sama.", "Hasilnya justru anjlok ke 71,08 persen, dengan sekitar enam puluh persen baris data berharga terbuang!", "Sebaliknya, mempertahankan seluruh 11.531 data sambil menyeimbangkan penalti lewat class weight balanced menghasilkan akurasi lebih tinggi sebelas poin persentase."] },
+    { name: "vs Baseline", dur: 35, comp: Scene6, nar: ["Bagaimana jika diadu langsung melawan algoritma klasik pada 1.154 soal ujian yang sama persis?", "TF-IDF Logistic Regression berhenti di 75,13 persen, dan Linear SVM di 77,04 persen. Keduanya kewalahan membaca kalimat Netral yang skornya hanya sekitar 66 persen.", "Sebaliknya, kombinasi Pure FastText, BiLSTM, dan Dual Pooling melesat ke 82,41 persen dan mendongkrak F1 kelas Netral lebih dari 14 poin!"] },
+    { name: "Batas Model", dur: 25, comp: Scene7, nar: ["Evaluasi ilmiah yang matang juga wajib transparan mengakui batasannya.", "Model saat ini masih dapat terkecoh oleh lelucon percakapan langka seperti 'bagus tapi aku boong', serta kalimat retoris pendek seperti 'Bagus? Tidak!' akibat penghapusan tanda baca.", "Temuan ini menjadi peta jalan yang jelas untuk penyempurnaan berikutnya."] },
+    { name: "Rapor Akhir", dur: 15, comp: Scene8, nar: ["Bebas dari kebocoran data, tahan terhadap salah ketik, seimbang di ketiga kelas sentimen,", "dan terbukti mengungguli model baseline klasik, model Pure FastText dan BiLSTM ini", "telah teruji secara ketat dan siap diandalkan sebagai mesin analitik Dashboard Sentimen MBG."] },
+];
+const STARTS = SCENES.reduce((a, s, i) => [...a, i === 0 ? 0 : a[i - 1] + SCENES[i - 1].dur], []);
+const TOTAL = STARTS[7] + SCENES[7].dur;
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const sceneAt = T0 => { for (let i = 7; i >= 0; i--)
+    if (T0 >= STARTS[i])
+        return i; return 0; };
+function subtitle(i, t) {
+    const n = SCENES[i].nar, len = n.reduce((a, s) => a + s.length, 0), span = SCENES[i].dur - 1;
+    let acc = 0;
+    for (const s of n) {
+        acc += s.length / len * span;
+        if (t < acc)
+            return s;
+    }
+    return n[n.length - 1];
+}
+const NOUI = { epoch: null, cell: null, kelas: null };
+function App() {
+    const [time, setTime] = useState(25); // tampilan awal: scene 1 lengkap
+    const [playing, setPlaying] = useState(false);
+    const [started, setStarted] = useState(false);
+    const [speed, setSpeed] = useState(1);
+    const [subs, setSubs] = useState(true);
+    const [ui, setUiState] = useState(NOUI);
+    const setUi = useCallback(u => setUiState(s => ({ ...s, ...u })), []);
+    const wrap = useRef(null), last = useRef(null);
+    useEffect(() => {
+        if (!playing)
+            return;
+        let id;
+        last.current = null;
+        const tick = now => {
+            if (last.current != null) {
+                const d = Math.min(.1, (now - last.current) / 1000) * speed;
+                setTime(v => Math.min(TOTAL, v + d));
+            }
+            last.current = now;
+            id = requestAnimationFrame(tick);
+        };
+        id = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(id);
+    }, [playing, speed]);
+    useEffect(() => { if (time >= TOTAL)
+        setPlaying(false); }, [time]);
+    const i = sceneAt(Math.min(time, TOTAL - .001));
+    const local = time - STARTS[i];
+    useEffect(() => { setUiState(NOUI); }, [i]);
+    const toggle = useCallback(() => {
+        if (!started) {
+            setStarted(true);
+            setTime(0);
+            setPlaying(true);
+            return;
+        }
+        if (time >= TOTAL) {
+            setTime(0);
+            setPlaying(true);
+            return;
+        }
+        setPlaying(v => !v);
+    }, [started, time]);
+    const go = n => { const k = clamp(n, 0, 7); setStarted(true); setUiState(NOUI); setTime(STARTS[k]); setPlaying(true); };
+    const seek = v => { setStarted(true); setTime(v); };
+    useEffect(() => {
+        const key = e => {
+            if (["INPUT", "BUTTON", "SELECT"].includes(e.target.tagName) || (e.target.getAttribute && e.target.getAttribute("role") === "button"))
+                return;
+            if (e.code === "Space") {
+                e.preventDefault();
+                toggle();
+            }
+            if (e.code === "ArrowRight")
+                seek(Math.min(TOTAL, time + 5));
+            if (e.code === "ArrowLeft")
+                seek(Math.max(0, time - 5));
+        };
+        window.addEventListener("keydown", key);
+        return () => window.removeEventListener("keydown", key);
+    }, [toggle, time]);
+    /* klik pada elemen interaktif menjeda video agar bisa dibaca */
+    const interact = u => { if (!("epoch" in u)) {
+        setPlaying(false);
+        setStarted(true);
+    } setUi(u); };
+    const Comp = SCENES[i].comp;
+    const btn = on => ({ background: on ? C.blue : C.panel, color: on ? C.bg : C.text, border: `1px solid ${on ? C.blue : C.line}`,
+        borderRadius: 8, padding: "8px 12px", font: `600 13px ${BODY}`, cursor: "pointer" });
+    return React.createElement("div", { style: { background: C.bg, color: C.text, fontFamily: BODY, minHeight: "100%", paddingBlock: 16, paddingLeft: "max(16px, env(safe-area-inset-left, 0px))", paddingRight: "max(16px, env(safe-area-inset-right, 0px))", boxSizing: "border-box" } },
+        React.createElement("div", { ref: wrap, style: { maxWidth: 1180, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10, background: C.bg, overflowY: "auto" } },
+            React.createElement("nav", { "aria-label": "Pilih scene", style: { display: "flex", flexWrap: "wrap", gap: 6 } }, SCENES.map((s, k) => React.createElement("button", { key: s.name, onClick: () => go(k), "aria-current": k === i, style: { ...btn(k === i), flex: "1 1 130px" } },
+                k + 1,
+                ". ",
+                s.name))),
+            React.createElement("svg", { viewBox: "0 0 1280 720", style: { width: "100%", height: "auto", maxHeight: "calc(100vh - 230px)", minHeight: 180, background: C.bg, border: `1px solid ${C.line}`, boxSizing: "border-box", borderRadius: 12, display: "block" }, "aria-label": `Scene ${i + 1}: ${SCENES[i].name}` },
+                React.createElement(Comp, { t: local, ui: ui, setUi: interact })),
+            subs && React.createElement("div", { "aria-live": "off", style: { minHeight: "4.8em", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "6px 14px", background: C.panel, borderRadius: 10, fontSize: "clamp(14px, 1.7vw, 18px)", lineHeight: 1.5 } }, subtitle(i, local)),
+            React.createElement("input", { id: "seek", type: "range", min: "0", max: TOTAL, step: "0.1", value: time, onChange: e => seek(Number(e.target.value)), "aria-label": "Posisi video", style: { width: "100%", accentColor: C.blue, margin: 0 } }),
+            React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" } },
+                React.createElement("button", { onClick: toggle, style: { ...btn(true), minWidth: 104 } }, playing ? "❚❚ Pause" : "▶ Play"),
+                React.createElement("button", { onClick: () => go(i - 1), disabled: i === 0, style: { ...btn(false), opacity: i === 0 ? .4 : 1 } }, "\u25C0 Scene"),
+                React.createElement("button", { onClick: () => go(i + 1), disabled: i === 7, style: { ...btn(false), opacity: i === 7 ? .4 : 1 } }, "Scene \u25B6"),
+                React.createElement("span", { style: { fontFamily: MONO, fontSize: 13, fontVariantNumeric: "tabular-nums" } },
+                    mmss(time),
+                    " / ",
+                    mmss(TOTAL)),
+                React.createElement("span", { style: { flex: 1 } }),
+                [.75, 1, 1.25, 1.5].map(v => React.createElement("button", { key: v, onClick: () => setSpeed(v), "aria-pressed": speed === v, style: btn(speed === v) },
+                    num(v, v % 1 ? 2 : 0).replace(/(,\d)0$/, "$1"),
+                    "\u00D7")),
+                React.createElement("button", { onClick: () => setSubs(v => !v), "aria-pressed": subs, style: btn(subs) }, "Subtitle"),
+                React.createElement("button", { onClick: () => { const el = wrap.current; if (document.fullscreenElement)
+                        document.exitFullscreen();
+                    else
+                        el && el.requestFullscreen && el.requestFullscreen().catch(() => { }); }, style: btn(false) }, "Layar penuh"))));
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body></html>

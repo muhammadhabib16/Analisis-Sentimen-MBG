@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Edukasi: Pure FastText &amp; BiLSTM – Sentimen MBG</title>
+<style>
+:root{color-scheme:dark;--bg:#0B1120;--stage:#0F172A;--pan:#1E293B;--line:#334155;--tx:#E2E8F0;--mut:#94A3B8;--sky:#38BDF8;--amb:#F59E0B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:16px}
+h1{font-size:clamp(16px,2.6vw,22px);margin:0 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.stage{position:relative;aspect-ratio:16/9;background:var(--stage);border:1px solid var(--pan);border-radius:12px 12px 0 0;overflow:hidden;cursor:pointer}
+.stage svg{width:100%;height:100%;display:block}
+.big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55)}
+.big span{width:84px;height:84px;border-radius:50%;background:var(--sky);display:flex;align-items:center;justify-content:center}
+.cap{min-height:5.2em;background:#020617;border:1px solid var(--pan);border-top:0;border-radius:0 0 12px 12px;padding:12px 18px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(14px,2.1vw,19px);line-height:1.5}
+.cap p{margin:0;max-width:60em;animation:f .5s}
+@keyframes f{from{opacity:0}to{opacity:1}}
+.ctl{display:flex;align-items:center;gap:10px;margin:14px 0 8px;flex-wrap:wrap}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:44px;display:flex;align-items:center;gap:6px;justify-content:center}
+.btn:hover{border-color:var(--sky)}
+.btn.main{background:var(--sky);color:#0B1120;border-color:var(--sky);font-weight:650}
+.btn:focus-visible,.seg:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.time{color:var(--mut);font-variant-numeric:tabular-nums;font-size:14px;margin-left:auto}
+.tl{display:flex;gap:4px}
+.seg{position:relative;flex-basis:0;height:34px;border:0;border-radius:6px;background:var(--pan);overflow:hidden;padding:0;color:var(--mut);font-size:13px}
+.seg i{position:absolute;left:0;top:0;bottom:0;background:#0C4A6E}
+.seg.on i{background:var(--sky);opacity:.55}
+.seg b{position:relative;font-weight:600}
+.seg.on b{color:var(--tx)}
+input[type=range]{width:100%;margin:8px 0 2px;accent-color:var(--sky)}
+.now{color:var(--mut);font-size:14px;margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){.cap p{animation:none}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const {useState,useEffect,useRef}=React;
+const html=htm.bind(React.createElement);
+const C={bg:'#0F172A',sky:'#38BDF8',amb:'#F59E0B',pos:'#10B981',neu:'#94A3B8',neg:'#F43F5E',tx:'#E2E8F0',pan:'#1E293B'};
+const cl=v=>Math.max(0,Math.min(1,v)),R=(p,a,b)=>cl((p-a)/(b-a)),E=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,L=(a,b,k)=>a+(b-a)*k;
+const fmt=(v,d=2)=>v.toFixed(d).replace('.',',');
+const Tx=({x,y,s=18,f=C.tx,a='middle',o=1,w=500,children})=>html`<text x=${x} y=${y} fontSize=${s} fill=${f} textAnchor=${a} opacity=${o} fontWeight=${w}>${children}</text>`;
+const Box=({x,y,w,h,f=C.pan,s=C.neu,o=1,r=10,sw=1.5})=>html`<rect x=${x} y=${y} width=${w} height=${h} rx=${r} fill=${f} stroke=${s} strokeWidth=${sw} opacity=${o}/>`;
+const Chip=({x,y,w,h=34,t,f=C.pan,s=C.neu,o=1,c=C.tx,sz=15})=>html`<g opacity=${o}><${Box} x=${x} y=${y} w=${w} h=${h} f=${f} s=${s} r=${8}/><${Tx} x=${x+w/2} y=${y+h/2+5} s=${sz} f=${c}>${t}<//></g>`;
+const Ln=({d,k=1,c=C.neu,w=2,m})=>html`<path d=${d} fill="none" stroke=${c} strokeWidth=${w} pathLength="1" strokeDasharray="1 1" strokeDashoffset=${1-k} markerEnd=${k>.99&&m?m:undefined} strokeLinecap="round"/>`;
+const lay=(a,x0,g=8)=>{let x=x0;return a.map(t=>{const w=t.length*8.8+20,o={t,x,w};x+=w+g;return o;});};
+
+/* SCENE 1 */
+const S1=({p})=>{
+ const b1=E(R(p,1,2.5)),b2=E(R(p,5,6.5)),on=p>9,hc=on?(Math.sin(p*6)>0?C.neg:'#FDA4AF'):C.tx;
+ const ch=[['Singkatan','bgt · gak'],['Salah ketik','brgizi · keracunann'],['Penyangkalan','gak layak'],['Pembalik makna','bagus … TAPI … basi']];
+ return html`<g>
+ <g opacity=${b1} transform=${`translate(0 ${(1-b1)*18})`}><${Box} x=${60} y=${95} w=${690} h=${62} s=${C.sky} f="#0B2540"/>
+ <text x=${86} y=${133} fontSize=${20} fill=${C.tx}>Parah sih mbg ayamnya bau <tspan fill=${hc}>bgt gak layak</tspan> makan 😭 @prabowo</text></g>
+ <g opacity=${b2} transform=${`translate(0 ${(1-b2)*18})`}><${Box} x=${210} y=${185} w=${560} h=${62} s=${C.pos} f="#052E2B"/>
+ <text x=${236} y=${223} fontSize=${20} fill=${C.tx}>Niat program MBG <tspan fill=${hc}>bagus</tspan>, <tspan fill=${hc}>tapi</tspan> makanannya <tspan fill=${hc}>basi</tspan>!</text></g>
+ ${ch.map(([a,b],i)=>{const o=E(R(p,11+i*3,12+i*3));return html`<g key=${i} opacity=${o}><${Box} x=${i%2?490:50} y=${300+Math.floor(i/2)*80} w=${420} h=${62} s=${C.neg} f="#3B0A18" sw=${on?2:1.5}/>
+ <${Tx} x=${(i%2?490:50)+210} y=${300+Math.floor(i/2)*80+26} s=${16} f="#FDA4AF" w=${650}>${a}<//>
+ <${Tx} x=${(i%2?490:50)+210} y=${300+Math.floor(i/2)*80+48} s=${15}>${b}<//></g>`})}
+ </g>`;};
+
+/* SCENE 2 */
+const S2=({p})=>{
+ const A=lay(['Parah','sih','mbg','ayamnya','bau','bgt','gak','layak','makan','😭','@prabowo'],30),B=lay(['parah','sih','mbg','ayamnya','bau','banget','tidak','layak','makan'],30),
+ Cc=lay(['parah','sih','mbg','ayamnya','bau','banget','tidak_layak','makan'],30),ids=['142','38','5','⋯','0','0'];
+ const oa=E(R(p,1,3)),ob=E(R(p,8,10)),oc=E(R(p,14,16)),gone=E(R(p,5,7));
+ const lab=(y,t,o)=>html`<${Tx} x=${30} y=${y} s=${13} f=${C.neu} a="start" o=${o}>${t}<//>`;
+ return html`<g>
+ ${lab(92,'1 · Komentar mentah',oa)}
+ ${A.map((c,i)=>html`<${Chip} key=${i} x=${c.x} y=${100} w=${c.w} t=${c.t} o=${oa*(i>=9?1-gone*.8:1)} s=${i>=9&&gone>0?C.neg:((i==5||i==6)&&p>3.5?C.amb:C.neu)}/>`)}
+ ${lab(182,'2 · Normalisasi slang: bgt → banget, gak → tidak',ob)}
+ ${B.map((c,i)=>html`<${Chip} key=${i} x=${c.x} y=${190} w=${c.w} t=${c.t} o=${ob} s=${(i==5||i==6)?C.amb:C.neu}/>`)}
+ ${lab(272,'3 · Ikat negasi sintaktis: tidak + layak → tidak_layak',oc)}
+ ${Cc.map((c,i)=>html`<${Chip} key=${i} x=${c.x} y=${280} w=${c.w} t=${c.t} o=${oc} s=${i==6?C.pos:C.neu} f=${i==6?'#064E3B':C.pan}/>`)}
+ ${lab(362,'4 · Indeks kata, dipadatkan ke 80 posisi (max_len = 80)',R(p,19.5,20.5))}
+ ${ids.map((t,i)=>html`<${Chip} key=${i} x=${30+i*70} y=${370} w=${58} t=${t} o=${E(R(p,20+i*.4,21+i*.4))} s=${C.sky} c=${C.sky}/>`)}
+ <${Tx} x=${460} y=${392} s=${14} f=${C.neu} a="start" o=${R(p,23,24)}>sisa posisi diisi 0 (padding) sampai genap 80 angka<//>
+ <${Tx} x=${480} y=${450} s=${16} f=${C.sky} o=${R(p,22,23)}>Tanpa kamus sentimen · vocab_size = 30.000<//>
+ </g>`;};
+
+/* SCENE 3 */
+const S3=({p})=>{
+ const a3=1-R(p,19.5,20.5),ph1=R(p,20.5,21.5)*(1-R(p,30,31)),ph2=R(p,31,32);
+ const bg=['<be','ber','erg','rgi','giz','izi','zi>'],ty=['<br','brg','rgi','giz','izi','zi>'],px=i=>48+i*124,sp=E(R(p,2,6)),sp2=E(R(p,9.5,12.5)),hit=p>12.5;
+ const m=t=>bg.includes(t)&&ty.includes(t);
+ const sA=lay(['ayam','sekolah','hari','ini','[BASI]','tidak_layak'],200,14),sB=lay(['ayam','sekolah','hari','ini','[BAU]','tidak_layak'],200,14);
+ const arc=(s,y,k)=>{const c=s[4].x+s[4].w/2,l=s[0].x+s[0].w/2,r=s[5].x+s[5].w/2;return html`<g><${Ln} d=${`M${c} ${y-3} Q${(c+l)/2} ${y-80} ${l} ${y-3}`} k=${k} c=${C.amb} m="url(#ahA)"/><${Ln} d=${`M${c} ${y-3} Q${(c+r)/2} ${y-80} ${r} ${y-3}`} k=${k} c=${C.amb} m="url(#ahA)"/></g>`};
+ const sent=(s,y,k)=>s.map((c,i)=>html`<${Chip} key=${i} x=${c.x} y=${y} w=${c.w} t=${c.t} s=${i==4?C.amb:((i==0||i==5)&&k>.99?C.sky:C.neu)} c=${i==4?C.amb:C.tx}/>`);
+ const k1=E(R(p,23,25)),k2=E(R(p,25.5,27.5)),mv=E(R(p,32,38));
+ const P=[['basi',690,205,300,150,C.neg],['bau',790,235,600,400,C.neg],['keracunan',710,290,200,380,C.neg],['tidak_layak',780,160,500,140,C.neg],
+ ['bergizi',140,190,780,380,C.pos],['enak',200,250,600,260,C.pos],['membantu',130,300,400,250,C.pos],['sekolah',420,330,800,200,C.neu],['jadwal',480,380,150,200,C.neu],['porsi',400,405,700,130,C.neu]];
+ const halo=(cx,cy,rx,ry,c)=>html`<ellipse cx=${cx} cy=${cy} rx=${rx} ry=${ry} fill=${c} opacity=${.13*R(mv,.85,1)}/>`;
+ return html`<g>
+ <g opacity=${a3}>
+  <${Tx} x=${480} y=${72} s=${15} f=${C.neu}>Tahap 3A · Jurus Subword: kata dipecah jadi potongan 3–6 huruf (contoh 3 huruf)<//>
+  <${Chip} x=${380} y=${110} w=${200} t=${'<bergizi>'} o=${E(R(p,.5,1.5))*(1-R(p,2,3))} s=${C.sky} sz=${18}/>
+  ${bg.map((t,i)=>html`<${Chip} key=${t} x=${L(428,px(i),sp)} y=${110} w=${104} t=${t} o=${R(p,2,3)} s=${hit&&m(t)?C.pos:C.sky} f=${hit&&m(t)?'#064E3B':C.pan}/>`)}
+  <${Chip} x=${380} y=${260} w=${200} t=${'<brgizi>'} o=${E(R(p,8,9))*(1-R(p,9.5,10.5))} s=${C.amb} sz=${18}/>
+  ${ty.map((t,i)=>html`<${Chip} key=${t} x=${L(428,px(i+1),sp2)} y=${260} w=${104} t=${t} o=${R(p,9.5,10.5)} s=${hit&&m(t)?C.pos:C.amb} f=${hit&&m(t)?'#064E3B':C.pan}/>`)}
+  ${bg.filter(m).map(t=>html`<${Ln} key=${t} d=${`M${px(bg.indexOf(t))+52} 150 L${px(bg.indexOf(t))+52} 258`} k=${E(R(p,12.5,14))} c=${C.pos} w=${3}/>`)}
+  <${Tx} x=${480} y=${360} s=${24} f=${C.pos} o=${E(R(p,14.5,15.5))} w=${650}>${'vec(<bergizi>) ≈ vec(<brgizi>)'}<//>
+  <${Tx} x=${480} y=${395} s=${15} f=${C.neu} o=${E(R(p,15.5,16.5))}>Kepingan huruf yang sama membuat typo tetap dikenali → dua vektor hampir kembar<//>
+ </g>
+ <g opacity=${ph1}>
+  <${Tx} x=${480} y=${72} s=${15} f=${C.neu}>Tahap 3B · Jurus Skip-Gram (window = 5): kata pusat menebak tetangganya<//>
+  ${sent(sA,150,k1)}${arc(sA,150,k1)}${sent(sB,290,k2)}${arc(sB,290,k2)}
+  <${Tx} x=${480} y=${385} s=${17} f=${C.amb} o=${R(p,28,29)}>Kata pusat berbeda, tetangga sama → makna ikut berdekatan<//>
+ </g>
+ <g opacity=${ph2}>
+  <${Box} x=${60} y=${90} w=${840} h=${350} f="none" s=${C.pan}/>
+  <${Tx} x=${480} y=${112} s=${13} f=${C.neu}>Ruang 128 sumbu makna (diproyeksikan ke 2D)<//>
+  ${halo(740,235,120,95,C.neg)}${halo(160,250,105,90,C.pos)}${halo(440,365,100,55,C.neu)}
+  <${Tx} x=${740} y=${135} s=${13} f=${C.neg} o=${R(mv,.85,1)}>sisi Negatif<//>
+  <${Tx} x=${150} y=${135} s=${13} f=${C.pos} o=${R(mv,.85,1)}>sisi Positif<//>
+  <${Tx} x=${440} y=${315} s=${13} f=${C.neu} o=${R(mv,.85,1)}>topik netral<//>
+  ${P.map(([n,tx,ty2,sx,sy,c])=>html`<g key=${n}><circle cx=${L(sx,tx,mv)} cy=${L(sy,ty2,mv)} r=${8} fill=${c}/><${Tx} x=${L(sx,tx,mv)+14} y=${L(sy,ty2,mv)+5} s=${14} a="start">${n}<//></g>`)}
+  <${Tx} x=${480} y=${478} s=${16} f=${C.amb} o=${R(p,39,40)}>${'basi = [−0.42, +0.78, …, sumbu ke-128]'}<//>
+ </g></g>`;};
+
+/* SCENE 4 */
+const WS=['Niat','MBG','bagus','tapi','makanannya','basi'],wx=i=>105+i*150;
+const S4=({p})=>{
+ const A=1-R(p,10,11),B=R(p,11,12)*(1-R(p,21.5,22.5)),Cc=R(p,22.5,23.5),dr=R(p,6,7),f=E(R(p,23.5,31.5)),gx=[330,480,630],gt=[['Forget Gate','buang info tak penting',C.neg],['Input Gate','simpan kata penting',C.pos],['Output Gate','teruskan konteks',C.sky]];
+ const act=p<13?-1:p<15.5?0:p<18?1:2,d=E(R(p,33,37));
+ return html`<g>
+ <g opacity=${A}>
+  <${Tx} x=${480} y=${75} s=${15} f=${C.neu}>Tiap kata membawa 128 angka makna dari FastText<//>
+  ${WS.map((w,i)=>html`<g key=${i} opacity=${E(R(p,.5+i*.6,1.5+i*.6))}><${Chip} x=${wx(i)-62} y=${100} w=${124} t=${w}/>
+   ${Array.from({length:9},(_,j)=>{const x=dr>0&&(i*7+j*3)%5==0;return html`<rect key=${j} x=${wx(i)-20} y=${150+j*12} width=${40} height=${9} rx=${2} fill=${x?'#334155':C.sky} opacity=${x?.4:.85}/>`})}
+   <${Tx} x=${wx(i)} y=${278} s=${13} f=${C.neu}>128 angka<//></g>`)}
+  <rect x=${50} y=${138} width=${860} height=${128} rx=${10} fill="none" stroke=${C.amb} strokeDasharray="6 5" opacity=${dr}/>
+  <${Tx} x=${480} y=${320} s=${16} f=${C.amb} o=${dr}>SpatialDropout1D (20%) · sebagian dimensi dimatikan acak saat latihan<//>
+ </g>
+ <g opacity=${B}>
+  <${Tx} x=${480} y=${75} s=${15} f=${C.neu}>Zoom-in: satu sel LSTM dengan tiga gerbang<//>
+  <${Box} x=${250} y=${100} w=${460} h=${260} f="#0B1730" s=${C.line}/>
+  <${Tx} x=${480} y=${124} s=${14} f=${C.amb}>Cell State · pipa memori<//>
+  <${Ln} d="M210 150 L750 150" c=${C.amb} w=${5} m="url(#ahA)"/>
+  <circle cx=${210+((p*90)%540)} cy=${150} r=${7} fill=${C.tx}/>
+  ${gt.map(([a,b,c],i)=>html`<g key=${i}><line x1=${gx[i]} y1=${150} x2=${gx[i]} y2=${216} stroke=${c} strokeWidth=${2}/>
+   <circle cx=${gx[i]} cy=${250} r=${34} fill=${act==i?c:C.pan} stroke=${c} strokeWidth=${act==i?4:2} opacity=${act==i||act<0?1:.55}/>
+   <${Tx} x=${gx[i]} y=${312} s=${15} f=${c} w=${650}>${a}<//><${Tx} x=${gx[i]} y=${333} s=${12} f=${C.neu}>${b}<//></g>`)}
+ </g>
+ <g opacity=${Cc}>
+  <${Tx} x=${480} y=${75} s=${15} f=${C.neu}>Membaca maju & mundur → 256 fitur per kata, matriks (80 × 256)<//>
+  <${Tx} x=${90} y=${170} s=${14} f=${C.sky} a="start" w=${650}>Forward LSTM · 128 unit →<//>
+  <${Tx} x=${870} y=${382} s=${14} f=${C.amb} a="end" w=${650}>← Backward LSTM · 128 unit<//>
+  <line x1=${90} y1=${190} x2=${90+f*780} y2=${190} stroke=${C.sky} strokeWidth=${4} opacity=${f>.01?1:0} markerEnd="url(#ahB)"/>
+  <line x1=${870} y1=${350} x2=${870-f*780} y2=${350} stroke=${C.amb} strokeWidth=${4} opacity=${f>.01?1:0} markerEnd="url(#ahA)"/>
+  ${WS.map((w,i)=>html`<g key=${i}><${Chip} x=${wx(i)-62} y=${253} w=${124} t=${w}/>
+   <${Chip} x=${wx(i)-60} y=${410} w=${120} t="256 fitur" s=${C.pos} c=${C.pos} sz=${14} o=${R(f,Math.max(i/5,(5-i)/5),Math.max(i/5,(5-i)/5)+.08)}/></g>`)}
+  <circle cx=${wx(2)} cy=${222} r=${L(14,5,d)} fill=${C.pos} opacity=${R(p,32,33)*L(1,.3,d)}/>
+  <circle cx=${wx(3)} cy=${222} r=${9} fill=${C.amb} opacity=${R(p,32,33)}/>
+  <circle cx=${wx(5)} cy=${222} r=${L(9,18,d)} fill=${C.neg} opacity=${R(p,32,33)}/>
+  <${Ln} d=${`M${wx(5)-14} 214 Q${(wx(2)+wx(5))/2} 196 ${wx(2)+16} 214`} k=${R(p,34,36)} c=${C.neg} w=${3} m="url(#ahR)"/>
+  <${Tx} x=${480} y=${492} s=${15} f="#FDA4AF" o=${R(p,36,38)}>${'Sinyal “bagus” teredam oleh “tapi” dan “basi” dari arah mundur'}<//>
+ </g></g>`;};
+
+/* SCENE 5 */
+const S5=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),v=g(19,25),B=[['Negatif',96.4,C.neg],['Netral',2.1,C.neu],['Positif',1.5,C.pos]],hot=p>11;
+ return html`<g>
+ <g opacity=${g(1,3)}><${Box} x=${30} y=${105} w=${120} h=${170} s=${C.sky}/><${Tx} x=${90} y=${125} s=${13} w=${650}>BiLSTM<//><${Tx} x=${90} y=${141} s=${12} f=${C.neu}>(80 × 256)<//>
+  ${Array.from({length:12},(_,i)=>html`<rect key=${i} x=${40} y=${150+i*10} width=${100} height=${7} rx=${2} fill=${i==5?C.neg:i>=10?'#334155':C.sky} opacity=${i==5?1:.5}/>`)}</g>
+ <${Ln} d="M150 190 C180 190 190 115 210 115" k=${g(3.5,5)} c=${C.sky} m="url(#ahB)"/><${Ln} d="M150 190 C180 190 190 265 210 265" k=${g(3.5,5)} c=${C.amb} m="url(#ahA)"/>
+ <g opacity=${g(4,5.5)}><${Box} x=${210} y=${85} w=${180} h=${60} s=${C.sky}/><${Tx} x=${300} y=${111} s=${13} w=${650}>GlobalAveragePooling1D<//><${Tx} x=${300} y=${131} s=${12} f=${C.neu}>(256) · suasana umum<//></g>
+ <g opacity=${g(5,6.5)}><${Box} x=${210} y=${235} w=${180} h=${60} s=${hot?C.neg:C.amb} f=${hot?'#3B0A18':C.pan} sw=${hot?3:1.5}/><${Tx} x=${300} y=${261} s=${13} w=${650}>GlobalMaxPooling1D<//><${Tx} x=${300} y=${281} s=${12} f=${C.neu}>(256) · puncak pada “basi”<//></g>
+ <${Ln} d="M390 115 C420 115 430 190 450 190" k=${g(7,9)} c=${C.sky}/><${Ln} d="M390 265 C420 265 430 190 450 190" k=${g(7,9)} c=${C.amb}/>
+ <g opacity=${g(9,10.5)}><${Box} x=${450} y=${155} w=${120} h=${70} s=${C.pos}/><${Tx} x=${510} y=${183} s=${13} w=${650}>Concatenate<//><${Tx} x=${510} y=${204} s=${14} f=${C.pos}>512 fitur<//></g>
+ <${Ln} d="M570 190 L620 190" k=${g(11.5,12.5)} m="url(#ahB)"/>
+ <g opacity=${g(12,13.5)}><${Box} x=${620} y=${150} w=${140} h=${80}/><${Tx} x=${690} y=${181} s=${14} w=${650}>Dense (64, ReLU)<//><${Tx} x=${690} y=${204} s=${13} f=${C.neu}>+ Dropout (30%)<//></g>
+ <${Ln} d="M760 190 L810 190" k=${g(14.5,15.5)} m="url(#ahB)"/>
+ <g opacity=${g(15,16.5)}><${Box} x=${810} y=${150} w=${120} h=${80} s=${C.pos}/><${Tx} x=${870} y=${181} s=${14} w=${650}>Softmax<//><${Tx} x=${870} y=${204} s=${13} f=${C.neu}>3 kelas<//></g>
+ <${Tx} x=${480} y=${322} s=${14} f=${C.neu} o=${g(10,11)}>rata-rata = suasana umum · max = lonjakan emosi terkuat<//>
+ ${B.map(([n,pc,c],i)=>html`<g key=${n} opacity=${g(19+i*.5,20+i*.5)}><${Tx} x=${170} y=${365+i*37} s=${16} a="end">${n}<//>
+  <rect x=${190} y=${346+i*37} width=${Math.max(4,6*pc*v)} height=${26} rx=${5} fill=${c}/><${Tx} x=${196+Math.max(4,6*pc*v)} y=${365+i*37} s=${16} a="start" f=${c} w=${650}>${fmt(pc*v,1)}%<//></g>`)}
+ <${Tx} x=${480} y=${492} s=${14} f=${C.neu} o=${g(26,27)}>96,4% + 2,1% + 1,5% = 100%<//>
+ </g>`;};
+
+/* SCENE 6 */
+const S6=({p})=>{
+ const xe=e=>80+(e-1)*52,ye=v=>400-(v-50)/45*300,V=[62.8,75,80,82.83,82.2,82.5,82.1,82.4],T=[58,70,78,83.5,86,88,89.5,90.5];
+ const pt=a=>a.map((v,i)=>`${i?'L':'M'}${xe(i+1)} ${ye(v)}`).join(' '),k=E(R(p,1,8)),st=E(R(p,9,10));
+ const D=[['TF-IDF +','Logistic Reg.',75.13],['TF-IDF +','Linear SVM',77.04],['FastText +','BiLSTM',82.41]];
+ return html`<g>
+ <${Box} x=${50} y=${100} w=${420} h=${330} f="none" s=${C.pan}/>
+ <${Tx} x=${260} y=${88} s=${15} f=${C.neu}>Train vs Validation Accuracy<//>
+ ${[60,70,80,90].map(v=>html`<g key=${v}><line x1=${50} x2=${470} y1=${ye(v)} y2=${ye(v)} stroke=${C.pan}/><${Tx} x=${42} y=${ye(v)+4} s=${11} f=${C.neu} a="end">${v}%<//></g>`)}
+ ${[1,2,3,4,5,6,7,8].map(e=>html`<${Tx} key=${e} x=${xe(e)} y=${420} s=${11} f=${C.neu}>E${e}<//>`)}
+ <${Ln} d=${pt(T)} k=${k} c=${C.sky} w=${3}/><${Ln} d=${pt(V)} k=${k} c=${C.amb} w=${3}/>
+ <${Tx} x=${70} y=${125} s=${13} f=${C.sky} a="start">— Train<//><${Tx} x=${70} y=${145} s=${13} f=${C.amb} a="start">— Validation<//>
+ <${Tx} x=${xe(1)+6} y=${ye(62.8)-10} s=${12} f=${C.amb} a="start" o=${R(p,1.5,2)}>62,8%<//>
+ <line x1=${xe(4)} x2=${xe(4)} y1=${100} y2=${400} stroke=${C.pos} strokeDasharray="5 5" opacity=${R(p,5.5,6)}/>
+ <circle cx=${xe(4)} cy=${ye(82.83)} r=${6} fill=${C.amb} opacity=${R(p,5.5,6)}/>
+ <${Tx} x=${xe(4)+12} y=${ye(82.83)+28} s=${13} f=${C.amb} a="start" o=${R(p,5.5,6)}>Val Acc 82,83%<//>
+ <g opacity=${st} transform=${`translate(0 ${(1-st)*10})`}><${Box} x=${250} y=${300} w=${212} h=${56} f="#064E3B" s=${C.pos} sw=${2.5}/><${Tx} x=${356} y=${323} s=${15} f=${C.pos} w=${700}>EarlyStopping<//><${Tx} x=${356} y=${343} s=${12}>Restore Epoch 4 · stop di Epoch 8<//></g>
+ <${Tx} x=${60} y=${455} s=${12} f=${C.neu} a="start">kurva ilustrasi; titik 62,8% dan 82,83% adalah angka laporan<//>
+ <${Tx} x=${720} y=${100} s=${15} f=${C.neu} o=${R(p,10.5,11.5)}>Test Set · 1.154 soal baru<//>
+ <line x1=${520} x2=${920} y1=${400} y2=${400} stroke=${C.line}/>
+ ${D.map(([a,b,v],i)=>{const gw=E(R(p,11+i*.8,13+i*.8)),h=(v-60)*10*gw,c=600+i*120,us=i==2;return html`<g key=${i}>
+  <rect x=${c-40} y=${400-h} width=${80} height=${h} rx=${6} fill=${us?C.pos:'#475569'} stroke=${us&&p>15?C.tx:'none'} strokeWidth=${2}/>
+  <${Tx} x=${c} y=${392-h} s=${16} w=${650} f=${us?C.pos:C.tx} o=${gw}>${fmt(v)}%<//>
+  ${us?html`<${Tx} x=${c} y=${372-h} s=${13} f=${C.pos} o=${R(p,14.5,15.5)}>Macro F1 82,17%<//>`:null}
+  <${Tx} x=${c} y=${420} s=${12} f=${C.neu}>${a}<//><${Tx} x=${c} y=${436} s=${12} f=${us?C.pos:C.neu}>${b}<//></g>`})}
+ <${Tx} x=${720} y=${458} s=${11} f=${C.neu}>skala batang mulai 60%<//>
+ </g>`;};
+
+/* SCENE 7 */
+const ST=[['Komentar','Baru'],['Cuci','Netral'],['FastText','Subword 128d'],['BiLSTM','2 Arah (256)'],['Dual Pooling','(512)'],['Softmax','Neg / Net / Pos'],['Live di','Dashboard MBG']],SC7=[C.neu,C.neu,C.sky,C.amb,C.sky,C.pos,C.pos];
+const S7=({p})=>html`<g>
+ ${ST.map((s,i)=>{const o=E(R(p,1+i*1.4,2+i*1.4)),x=40+i*128;return html`<g key=${i}>
+  <${Box} x=${x} y=${210} w=${112} h=${90} s=${o>.5?SC7[i]:C.line} f=${o>.5?'#13233B':C.pan} sw=${o>.5?3:1.5}/>
+  <${Tx} x=${x+56} y=${250} s=${14} w=${650} o=${.3+.7*o}>${s[0]}<//><${Tx} x=${x+56} y=${274} s=${12} f=${C.neu} o=${.3+.7*o}>${s[1]}<//>
+  ${i<6?html`<${Ln} d=${`M${x+114} 255 L${x+126} 255`} k=${o} c=${C.sky} w=${3} m="url(#ahB)"/>`:null}</g>`})}
+ ${[['Negatif',C.neg],['Netral',C.neu],['Positif',C.pos]].map(([n,c],i)=>html`<${Chip} key=${n} x=${300+i*130} y=${350} w=${110} t=${n} s=${c} c=${c} o=${E(R(p,11,12))}/>`)}
+ <${Tx} x=${480} y=${450} s=${18} f=${C.sky} o=${E(R(p,12,13))} w=${650}>Siap real-time di Dashboard Sentimen MBG · Kelompok 14<//>
+ </g>`;
+
+const subs=(a)=>a;
+const SC=[
+ {d:25,t:'Tantangan membaca komentar medsos Indonesia',c:S1,s:['Bagaimana komputer bisa memahami ribuan komentar masyarakat tentang program Makan Bergizi Gratis yang penuh bahasa gaul, salah ketik, hingga kalimat yang berbalik arah setelah kata “tapi”?','Di proyek ini, kami menggabungkan dua senjata utama Deep Learning: Pure FastText Subword dan Bidirectional LSTM.']},
+ {d:25,t:'Pencucian teks netral & tokenisasi 80 token',c:S2,s:['Pertama, komentar dicuci secara netral tanpa kamus sentimen.','Singkatan dibakukan, dan kata negasi seperti “tidak layak” diikat menjadi satu kesatuan “tidak_layak” agar maknanya tidak terpotong.','Kalimat lalu diubah menjadi deretan 80 angka indeks kata.']},
+ {d:45,t:'Pure FastText: subword & skip-gram (128 dimensi)',c:S3,s:['Komputer tidak membaca huruf, melainkan koordinat angka. Berbeda dari Word2Vec biasa, FastText memakai dua jurus.','Pertama, Subword 3 sampai 6 huruf: kata dipecah menjadi potongan karakter, sehingga kata salah ketik seperti “brgizi” tetap dikenali mirip “bergizi”.','Kedua, Skip-Gram: kata yang sering dikelilingi tetangga yang sama—seperti “basi” dan “bau”—otomatis ditarik ke titik koordinat yang berdekatan di dalam ruang 128 sumbu makna!']},
+ {d:40,t:'Bidirectional LSTM: membaca maju & mundur',c:S4,s:['Setelah tiap kata punya 128 angka makna, kalimat masuk ke Bidirectional LSTM.','Lewat tiga gerbang memori—Forget, Input, dan Output—satu jaringan LSTM membaca maju dari awal ke akhir, dan satu lagi membaca mundur dari akhir ke awal, menghasilkan 256 fitur per kata.','Hasilnya, model tidak tertipu oleh kata “bagus” di awal kalimat karena ia juga melihat kata “tapi” dan “basi” di akhir kalimat!']},
+ {d:30,t:'Dual Global Pooling & keputusan Softmax',c:S5,s:['Agar sinyal kata penting tidak tenggelam oleh angka nol padding, kami menerapkan Dual Global Pooling:','menggabungkan rata-rata nuansa seluruh kalimat dari Average Pooling dengan lonjakan emosi terkuat dari Max Pooling menjadi 512 fitur.','Lapisan Dense dan Softmax kemudian mengubahnya menjadi peluang tiga kelas yang berjumlah seratus persen.']},
+ {d:20,t:'EarlyStopping & bukti skor evaluasi',c:S6,s:['Selama latihan, Dropout dan EarlyStopping menjaga agar model berhenti tepat di puncak Epoch ke-4 sebelum sempat menghafal data latih.','Saat diuji pada 1.154 soal baru yang belum pernah dilihat, Pure FastText dan BiLSTM meraih akurasi 82,41% dengan Macro F1 82,17%—mengungguli metode klasik TF-IDF Logistic Regression maupun SVM secara signifikan!']},
+ {d:15,t:'Penutup: ringkasan pipeline',c:S7,s:['Mulai dari ketahanan terhadap typo lewat FastText Subword, pemahaman konteks dua arah lewat BiLSTM, hingga ringkasan tajam lewat Dual Pooling—','seluruh otak AI ini kini siap melayani analisis opini publik secara real-time di Dashboard Sentimen MBG.']}
+];
+let acc=0;SC.forEach(s=>{s.st=acc;acc+=s.d;});const TOTAL=acc;
+const subIdx=(a,p,d)=>{const tot=a.reduce((x,s)=>x+s.length,0);let c=0;for(let i=0;i<a.length;i++){c+=a[i].length;if(p/d<c/tot)return i;}return a.length-1;};
+const mmss=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
+
+const App=()=>{
+ const [t,setT]=useState(0),[pl,setPl]=useState(false),[sp,setSp]=useState(1);
+ const tr=useRef(0),spr=useRef(1),act=useRef({});spr.current=sp;
+ useEffect(()=>{if(!pl)return;let raf,last=performance.now();const f=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tr.current=Math.min(TOTAL,tr.current+dt*spr.current);setT(tr.current);if(tr.current>=TOTAL){setPl(false);return;}raf=requestAnimationFrame(f);};raf=requestAnimationFrame(f);return()=>cancelAnimationFrame(raf);},[pl]);
+ const seek=v=>{tr.current=Math.max(0,Math.min(TOTAL,v));setT(tr.current);};
+ const toggle=()=>{if(tr.current>=TOTAL-.05){seek(0);setPl(true);return;}setPl(x=>!x);};
+ act.current={toggle,seek};
+ useEffect(()=>{const k=e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();act.current.toggle();}if(e.code==='ArrowRight')act.current.seek(tr.current+5);if(e.code==='ArrowLeft')act.current.seek(tr.current-5);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[]);
+ let idx=SC.findIndex(s=>t<s.st+s.d);if(idx<0)idx=SC.length-1;
+ const sc=SC[idx],p=Math.min(sc.d,t-sc.st),si=subIdx(sc.s,p,sc.d),ended=t>=TOTAL-.05;
+ const mk=(id,c)=>html`<marker id=${id} viewBox="0 0 10 10" refX=${8} refY=${5} markerWidth=${6} markerHeight=${6} orient="auto"><path d="M0 0L10 5L0 10z" fill=${c}/></marker>`;
+ return html`<div className="wrap">
+  <h1>Cara Kerja Pure FastText & BiLSTM · Sentimen Program MBG</h1>
+  <p className="sub">Video edukasi interaktif · Kelompok 14 · tekan Spasi untuk putar/jeda, ← → untuk loncat 5 detik</p>
+  <div className="stage" onClick=${toggle}>
+   <svg viewBox="0 0 960 540" role="img" aria-label=${'Scene '+(idx+1)+': '+sc.t} fontFamily="'Segoe UI',system-ui,sans-serif">
+    <defs>${mk('ahB',C.sky)}${mk('ahA',C.amb)}${mk('ahR',C.neg)}</defs>
+    <text x=${30} y=${36} fontSize=${18} fontWeight=${650} fill=${C.tx}><tspan fill=${C.amb}>Scene ${idx+1}</tspan>  ${sc.t}</text>
+    <${sc.c} key=${idx} p=${p}/>
+   </svg>
+   ${(!pl&&(t<.05||ended))?html`<div className="big"><span><svg width="38" height="38" viewBox="0 0 24 24" fill="#0B1120"><path d=${ended?'M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z':'M8 5v14l11-7z'}/></svg></span></div>`:null}
+  </div>
+  <div className="cap"><p key=${idx+'-'+si}>${sc.s[si]}</p></div>
+  <div className="ctl">
+   <button className="btn main" onClick=${toggle} aria-label=${pl?'Jeda':'Putar'}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d=${pl?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5v14l11-7z'}/></svg>${pl?'Jeda':ended?'Ulangi':'Putar'}</button>
+   <button className="btn" onClick=${()=>seek(sc.st)} aria-label="Ulang scene">⟲ Scene</button>
+   <button className="btn" onClick=${()=>setSp(sp==1?1.5:sp==1.5?2:1)} aria-label="Kecepatan">${sp}×</button>
+   <span className="time">${mmss(t)} / ${mmss(TOTAL)}</span>
+  </div>
+  <div className="tl">${SC.map((s,i)=>html`<button key=${i} className=${'seg'+(i==idx?' on':'')} style=${{flexGrow:s.d}} title=${s.t} aria-label=${'Scene '+(i+1)+': '+s.t} onClick=${()=>seek(s.st+.01)}><i style=${{width:(i<idx?1:i==idx?p/s.d:0)*100+'%'}}></i><b>${i+1}</b></button>`)}</div>
+  <input type="range" min=${0} max=${TOTAL} step=${0.1} value=${t} onInput=${e=>seek(+e.target.value)} aria-label="Timeline"/>
+  <p className="now">Scene ${idx+1} dari 7 · ${sc.t}</p>
+ </div>`;
+};
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>

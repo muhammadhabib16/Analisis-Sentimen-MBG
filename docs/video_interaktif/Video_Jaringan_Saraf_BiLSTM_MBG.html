@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Jaringan Saraf: Cara Kerja BiLSTM – Sentimen MBG</title>
+<style>
+:root{color-scheme:dark;--bg:#0B1120;--pan:#1E293B;--line:#334155;--tx:#E2E8F0;--mut:#94A3B8;--sky:#38BDF8;--amb:#F59E0B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:16px}
+h1{font-size:clamp(16px,2.6vw,22px);margin:0 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.stage{position:relative;aspect-ratio:16/9;background:var(--bg);border:1px solid var(--pan);border-radius:12px 12px 0 0;overflow:hidden;cursor:pointer}
+.stage svg{width:100%;height:100%;display:block}
+.big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(11,17,32,.6)}
+.big span{width:84px;height:84px;border-radius:50%;background:var(--sky);display:flex;align-items:center;justify-content:center}
+.cap{min-height:5.2em;background:#020617;border:1px solid var(--pan);border-top:0;border-radius:0 0 12px 12px;padding:12px 18px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(14px,2.1vw,19px);line-height:1.5}
+.cap p{margin:0;max-width:60em;animation:f .5s}
+@keyframes f{from{opacity:0}to{opacity:1}}
+.ctl{display:flex;align-items:center;gap:10px;margin:14px 0 8px;flex-wrap:wrap}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:44px;display:flex;align-items:center;gap:6px;justify-content:center}
+.btn:hover{border-color:var(--sky)}
+.btn.main{background:var(--sky);color:#0B1120;border-color:var(--sky);font-weight:650}
+.btn:focus-visible,.seg:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.time{color:var(--mut);font-variant-numeric:tabular-nums;font-size:14px;margin-left:auto}
+.tl{display:flex;gap:4px}
+.seg{position:relative;flex-basis:0;height:34px;border:0;border-radius:6px;background:var(--pan);overflow:hidden;padding:0;color:var(--mut);font-size:13px}
+.seg i{position:absolute;left:0;top:0;bottom:0;background:#0C4A6E}
+.seg.on i{background:var(--sky);opacity:.55}
+.seg b{position:relative;font-weight:600}
+.seg.on b{color:var(--tx)}
+input[type=range]{width:100%;margin:8px 0 2px;accent-color:var(--sky)}
+.now{color:var(--mut);font-size:14px;margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){.cap p{animation:none}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const {useState,useEffect,useRef}=React;
+const html=htm.bind(React.createElement);
+const C={sky:'#38BDF8',amb:'#F59E0B',neg:'#F43F5E',pos:'#10B981',neu:'#64748B',tx:'#E2E8F0',pan:'#1E293B',bg:'#0B1120'};
+const cl=v=>Math.max(0,Math.min(1,v)),R=(p,a,b)=>cl((p-a)/(b-a)),E=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,L=(a,b,k)=>a+(b-a)*k;
+const fmt=(v,d=2)=>v.toFixed(d).replace('.',',');
+const hs=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s);};
+const pts=(x,y0,y1,n)=>Array.from({length:n},(_,i)=>[x,n==1?(y0+y1)/2:y0+(y1-y0)*i/(n-1)]);
+const Tx=({x,y,s=18,f=C.tx,a='middle',o=1,w=500,children})=>html`<text x=${x} y=${y} fontSize=${s} fill=${f} textAnchor=${a} opacity=${o} fontWeight=${w}>${children}</text>`;
+const Box=({x,y,w,h,f=C.pan,s=C.neu,o=1,r=10,sw=1.5,d})=>html`<rect x=${x} y=${y} width=${w} height=${h} rx=${r} fill=${f} stroke=${s} strokeWidth=${sw} opacity=${o} strokeDasharray=${d}/>`;
+const Chip=({x,y,w,h=34,t,f=C.pan,s=C.neu,o=1,c=C.tx,sz=15})=>html`<g opacity=${o}><${Box} x=${x} y=${y} w=${w} h=${h} f=${f} s=${s} r=${8}/><${Tx} x=${x+w/2} y=${y+h/2+5} s=${sz} f=${c}>${t}<//></g>`;
+const Ln=({d,k=1,c=C.neu,w=2,m,o=1})=>html`<path d=${d} fill="none" stroke=${c} strokeWidth=${w} opacity=${o} pathLength="1" strokeDasharray="1 1" strokeDashoffset=${1-k} markerEnd=${k>.99&&m?m:undefined} strokeLinecap="round"/>`;
+const Dt=({x,y,r=6,c=C.sky,o=1,g=0})=>html`<g opacity=${o}>${g>0?html`<circle cx=${x} cy=${y} r=${r*2.3} fill=${c} opacity=${.28*g}/>`:null}<circle cx=${x} cy=${y} r=${r} fill=${c}/></g>`;
+const Wr=({A,B,c=C.neu,o=.2,w=1})=>html`<g>${A.map((a,i)=>B.map((b,j)=>html`<line key=${i+'_'+j} x1=${a[0]} y1=${a[1]} x2=${b[0]} y2=${b[1]} stroke=${c} strokeOpacity=${o} strokeWidth=${w}/>`))}</g>`;
+const lay=(a,x0,g=8)=>{let x=x0;return a.map(t=>{const w=t.length*8.8+20,o={t,x,w};x+=w+g;return o;});};
+const pol=w=>({enak:1,ragu:-1,basi:-1})[w]||0,pc=s=>s>0?C.pos:s<0?C.neg:C.neu;
+
+/* SCENE 1 */
+const S1=({p})=>{
+ const BK=[[40,'Awalnya ragu, tapi makanannya enak',C.pos,['makanannya','Awalnya','tapi'],['enak','ragu'],'enak (+) · ragu (−)'],[500,'Niatnya enak, tapi makanannya basi',C.neg,['basi','tapi','Niatnya'],['makanannya','enak'],'enak (+) · basi (−)']];
+ const dim=1-.75*R(p,14,16),jt=1-R(p,9,10),CW=['Niat','MBG','bagus','tapi','makanannya','basi'],cx=i=>110+i*148,cw=t=>t.length*8.8+20;
+ const cc=t=>t=='bagus'?C.pos:t=='tapi'?C.amb:t=='basi'?C.neg:C.neu;
+ return html`<g>
+ <g opacity=${dim}>
+ ${BK.map(([x0,s,c,r0,r1,tl],bi)=>{const o=E(R(p,1+bi*1.5,2.5+bi*1.5));return html`<g key=${bi} opacity=${o}>
+  <${Box} x=${x0} y=${80} w=${420} h=${44} s=${c} f=${C.bg}/><${Tx} x=${x0+210} y=${108} s=${16}>${s}<//>
+  <${Ln} d=${`M${x0+210} 126 L${x0+210} 150`} k=${R(p,3+bi*1.5,4.5+bi*1.5)} c=${C.neu} m="url(#ahN)"/>
+  <${Tx} x=${x0+210} y=${164} s=${12} f=${C.neu}>Bag-of-Words · urutan diacak<//>
+  <${Box} x=${x0+30} y=${172} w=${360} h=${100} s=${C.neu} f="#0F1A2E"/>
+  ${lay(r0,x0+45).map((c2,i)=>html`<${Chip} key=${c2.t} x=${c2.x+Math.sin(p*4+i*2+bi)*4*jt} y=${184+Math.cos(p*3+i)*3*jt} w=${c2.w} t=${c2.t} s=${pc(pol(c2.t))} c=${pc(pol(c2.t))==C.neu?C.tx:pc(pol(c2.t))}/>`)}
+  ${lay(r1,x0+45).map((c2,i)=>html`<${Chip} key=${c2.t} x=${c2.x+Math.sin(p*4+i*3+bi)*4*jt} y=${228+Math.cos(p*3+i+2)*3*jt} w=${c2.w} t=${c2.t} s=${pc(pol(c2.t))} c=${pc(pol(c2.t))==C.neu?C.tx:pc(pol(c2.t))}/>`)}
+  <${Tx} x=${x0+210} y=${300} s=${14} f=${c} o=${R(p,8,9)}>${tl}<//></g>`})}
+ <${Tx} x=${480} y=${230} s=${64} f=${C.amb} o=${R(p,9,10)*(.6+.4*Math.sin(p*5))} w=${700}>?<//>
+ <${Tx} x=${480} y=${345} s=${16} f=${C.amb} o=${R(p,10,11.5)}>Kedua kalimat tampak identik bagi model<//>
+ </g>
+ ${CW.map((t,i)=>html`<g key=${t}><${Chip} x=${cx(i)-cw(t)/2} y=${410} w=${cw(t)} t=${t} s=${cc(t)} c=${cc(t)==C.neu?C.tx:cc(t)} o=${E(R(p,14.5+i*.9,15.5+i*.9))}/>
+  ${i<5?html`<${Ln} d=${`M${cx(i)+cw(t)/2} 427 L${cx(i+1)-cw(CW[i+1])/2} 427`} k=${E(R(p,15.5+i*.9,16.5+i*.9))} c=${C.sky} w=${3} m="url(#ahB)"/>`:null}</g>`)}
+ ${p>21?html`<${Dt} x=${L(110,850,(p*.14)%1)} y=${427} r=${5} c=${C.sky} g=${1}/>`:null}
+ <${Tx} x=${480} y=${482} s=${13} f=${C.neu} o=${R(p,21,23)}>Rantai berurutan: tiap kata membawa ingatan kata sebelumnya<//>
+ </g>`;};
+
+/* SCENE 2 */
+const S2=({p})=>{
+ const xs=Array.from({length:8},(_,i)=>90+i*110),Iv=[1,.7,.45,.25,.12,.04,.02,0],pr=R(p,3,10)*7,fi=Math.min(6,Math.floor(pr)),val=L(Iv[fi],Iv[fi+1],pr-fi),lo=E(R(p,13,15));
+ return html`<g>
+ <${Tx} x=${30} y=${82} s=${15} a="start" w=${650}>Simple RNN<//>
+ ${xs.map((x,i)=>i<7?html`<line key=${i} x1=${x+20} y1=${135} x2=${xs[i+1]-20} y2=${135} stroke=${C.neu} strokeOpacity=${.6}/>`:null)}
+ ${xs.map((x,i)=>html`<circle key=${i} cx=${x} cy=${135} r=${20} fill=${C.pos} fillOpacity=${.08+.92*Iv[i]*R(pr,i-.3,i)} stroke=${C.neu}/>`)}
+ ${p>3&&p<10.5?html`<${Dt} x=${xs[0]+pr*110} y=${135} r=${3+9*val} c=${C.pos} g=${1} o=${.2+.8*val}/>`:null}
+ <${Tx} x=${xs[0]} y=${180} s=${13} f=${C.pos}>bagus<//>
+ <${Tx} x=${480} y=${215} s=${15} f=${C.neg} o=${R(p,10.5,12)}>Vanishing Gradient · lupa konteks awal<//>
+ <g opacity=${lo}>
+  <${Tx} x=${30} y=${262} s=${15} a="start" w=${650}>LSTM<//>
+  <${Tx} x=${480} y=${282} s=${15} f=${C.amb} w=${650}>Cell State (C_t) — Jalur Tol Memori Jangka Panjang<//>
+  <rect x=${40} y=${298} width=${880} height=${14} rx=${7} fill=${C.amb} opacity=${.25}/>
+  <line x1=${40} y1=${305} x2=${920} y2=${305} stroke=${C.amb} strokeWidth=${4}/>
+  ${xs.map((x,i)=>html`<g key=${i}><line x1=${x} y1=${305} x2=${x} y2=${325} stroke=${C.amb} strokeOpacity=${.6}/><${Box} x=${x-40} y=${325} w=${80} h=${50} s=${C.neu}/><circle cx=${x} cy=${350} r=${10} fill=${C.sky}/></g>`)}
+  ${[0,1,2].map(j=>html`<${Dt} key=${j} x=${40+((p*140+j*290)%880)} y=${305} r=${6} c=${C.amb} g=${1} o=${R(p,15,16)}/>`)}
+  <${Tx} x=${xs[0]} y=${397} s=${13} f=${C.pos}>bagus<//>
+ </g>
+ <${Tx} x=${480} y=${440} s=${15} f=${C.pos} o=${R(p,22,24)}>Informasi “bagus” tetap utuh sampai akhir kalimat<//>
+ </g>`;};
+
+/* SCENE 3 */
+const S3=({p})=>{
+ const ph=p<13?0:p<22?1:p<40?2:3,wd=p<17.5?'yang':p<22?'di':'basi',sm=(a,b)=>E(R(p,a,b)),act=ph-1;
+ const fo=p<13?1:p<22?L(1,.15,sm(13,15)):.6,inn=p<24?.2:p<40?L(.2,1,sm(24,27)):.3,out=p<40?.2:L(.2,1,sm(40,43));
+ const GT=[[250,C.neg,'Forget Gate',fo],[470,C.sky,'Input Gate',inn],[660,C.pos,'Output Gate',out]];
+ const cap=['1 sel LSTM membaca 1 kata: x(t) bertemu ingatan h(t-1)','Forget Gate: kata sambung biasa → catatan lama dibuang','Input Gate: kata krusial “basi” → dicatat tebal di Cell State','Output Gate: isi memori dirangkum jadi 128 neuron konteks'][ph];
+ const u=(p*.45)%1,gx=act>=0?GT[act][0]:250,bd=u<.5?[L(100,gx,u*2),430]:[gx,L(430,330,(u-.5)*2)];
+ return html`<g>
+ <g opacity=${R(p,.5,2)}>
+  <${Box} x=${140} y=${100} w=${660} h=${300} f="#0B1730" s=${C.pan}/>
+  <rect x=${60} y=${144} width=${840} height=${12} rx=${6} fill=${C.amb} opacity=${.22}/>
+  <${Ln} d="M60 150 L900 150" c=${C.amb} w=${4} m="url(#ahA)"/>
+  <line x1=${470} y1=${150} x2=${900} y2=${150} stroke=${C.neg} strokeWidth=${8} opacity=${.85*sm(28,31)*(p<40?1:.6)}/>
+  <${Tx} x=${60} y=${130} s=${13} f=${C.amb} a="start">C(t-1)<//><${Tx} x=${900} y=${130} s=${13} f=${C.amb} a="end">C(t)<//>
+  ${[0,1,2,3].map(j=>{const x=60+((p*110+j*210)%840);return html`<${Dt} key=${j} x=${x} y=${150} r=${x>250?2+3.5*fo:5.5} c=${C.amb} g=${.8}/>`})}
+  <line x1=${90} y1=${430} x2=${700} y2=${430} stroke=${C.neu} strokeOpacity=${.7}/>
+  ${pts(90,340,420,9).map((q,i)=>html`<circle key=${i} cx=${q[0]} cy=${q[1]} r=${3.5} fill=${C.sky}/>`)}
+  <${Tx} x=${90} y=${326} s=${16} f=${wd=='basi'?C.neg:C.tx} w=${700}>${wd}<//>
+  <${Tx} x=${30} y=${460} s=${12} f=${C.neu} a="start">x(t): 128 angka FastText<//>
+  <${Tx} x=${30} y=${480} s=${12} f=${C.neu} a="start">h(t-1): ingatan kata sebelumnya<//>
+  ${[250,470].map((x,i)=>html`<g key=${x}><circle cx=${x} cy=${150} r=${16} fill=${C.pan} stroke=${GT[i][1]} strokeWidth=${2}/><${Tx} x=${x} y=${157} s=${20} w=${700}>${i?'+':'×'}<//></g>`)}
+  <line x1=${600} y1=${150} x2=${600} y2=${190} stroke=${C.pos} strokeOpacity=${.6}/><circle cx=${600} cy=${204} r=${14} fill=${C.pan} stroke=${C.pos}/><${Tx} x=${600} y=${208} s=${10}>tanh<//>
+  <polyline points="600,218 600,230 646,230" fill="none" stroke=${C.pos} strokeOpacity=${.6}/>
+  <circle cx=${660} cy=${230} r=${14} fill=${C.pan} stroke=${C.pos} strokeWidth=${2}/><${Tx} x=${660} y=${237} s=${18} w=${700}>×<//>
+  <${Ln} d="M674 230 L856 250" k=${sm(42,45)} c=${C.pos} w=${2} m="url(#ahG)"/>
+  ${GT.map(([x,c,n,o],i)=>html`<g key=${i} opacity=${R(p,4+i*2,6+i*2)}>
+   <line x1=${x} y1=${430} x2=${x} y2=${330} stroke=${c} strokeOpacity=${.5}/><line x1=${x} y1=${270} x2=${x} y2=${i==2?244:166} stroke=${c} strokeOpacity=${.5}/>
+   <ellipse cx=${x} cy=${300} rx=${8+22*o} ry=${30} fill=${c} fillOpacity=${.15+.5*o} stroke=${c} strokeWidth=${act==i?4:2}/>
+   <${Tx} x=${x} y=${305} s=${i==1?12:16} w=${700}>${i==1?'σ×tanh':'σ'}<//>
+   <${Tx} x=${x+14} y=${258} s=${14} f=${c} a="start" w=${650}>${n}<//></g>`)}
+  ${act>=0&&p>5?html`<${Dt} x=${bd[0]} y=${bd[1]} r=${5} c=${GT[act][1]} g=${1}/>`:null}
+  ${ph>=2&&p<40?[0,1,2,3].map(j=>html`<${Dt} key=${j} x=${470+(j-1.5)*5} y=${270-((p*55+j*26)%104)} r=${4} c=${C.neg} g=${.8}/>`):null}
+  ${pts(880,190,310,7).map((q,i)=>html`<${Dt} key=${i} x=${q[0]} y=${q[1]} r=${7} c=${C.pos} g=${R(p,43+i*.4,44+i*.4)} o=${.15+.85*R(p,43+i*.4,44+i*.4)}/>`)}
+  <${Tx} x=${885} y=${335} s=${11} f=${C.pos} o=${R(p,44,46)}>h(t): 128 neuron konteks<//>
+ </g>
+ <${Tx} x=${480} y=${522} s=${15} f=${ph==1?C.neg:ph==2?C.sky:ph==3?C.pos:C.tx}>${cap}<//>
+ </g>`;};
+
+/* SCENE 4 */
+const S4=({p})=>{
+ const wd=['Niat','MBG','bagus','tapi','makanannya','basi'],cx=i=>170+i*128,fx=i=>cx(i)-24,bx=i=>cx(i)+24,fy=325,by=235;
+ const f=R(p,10,22)*5,sp=p>=30,gz=R(p,30,31),onF=i=>R(f,i-.4,i),onB=i=>R(f,5-i-.4,5-i),tw=i=>Math.min(onF(i),onB(i));
+ const fc=i=>sp&&i==2?C.pos:C.sky,bc=i=>sp&&i==2&&p>34?C.neg:C.amb,o1=E(R(p,.5,3)),k=(p*.35)%1;
+ const lb=(y,a,b,c)=>html`<g><${Tx} x=${14} y=${y} s=${12} f=${c} a="start" w=${650}>${a}<//><${Tx} x=${14} y=${y+14} s=${11} f=${C.neu} a="start">${b}<//></g>`;
+ return html`<g>
+ <g opacity=${o1}>${lb(398,'Embedding','128 titik',C.sky)}<${Tx} x=${14} y=${444} s=${11} f=${C.amb} a="start">Dropout 0,20<//>${lb(318,'Forward LSTM','128 unit',C.sky)}${lb(228,'Backward LSTM','128 unit',C.amb)}${lb(116,'256 fitur','per kata',C.pos)}</g>
+ <${Tx} x=${480} y=${78} s=${13} f=${C.pos} o=${R(p,24,26)}>matriks 80 posisi × 256 fitur<//>
+ ${wd.map((w,i)=>{const cw=w.length*8.8+20,x=cx(i);return html`<g key=${i} opacity=${E(R(p,.3+i*.5,1.3+i*.5))}>
+  <line x1=${x} y1=${470} x2=${x} y2=${430} stroke=${C.neu} strokeOpacity=${.7}/>
+  <line x1=${x} y1=${382} x2=${fx(i)} y2=${fy+16} stroke=${C.sky} strokeOpacity=${.35}/><line x1=${x} y1=${382} x2=${bx(i)} y2=${by+16} stroke=${C.amb} strokeOpacity=${.35}/>
+  ${pts(x,385,425,5).map((q,j)=>{const dm=p>5&&hs(i*11+j+Math.floor(p*2.5))<.2;return html`<circle key=${j} cx=${q[0]} cy=${q[1]} r=${4} fill=${dm?C.neu:C.sky} opacity=${dm?.35:1}/>`})}
+  <${Chip} x=${x-cw/2} y=${470} w=${cw} h=${30} t=${w} sz=${14} s=${sp&&i==2?C.pos:C.neu}/></g>`})}
+ <${Chip} x=${850} y=${470} w=${95} h=${30} t="0 0 … (→80)" sz=${11} c=${C.neu} s=${C.pan} o=${R(p,2,4)}/>
+ ${wd.map((w,i)=>html`<g key=${i}>
+  ${i<5?html`<line x1=${fx(i)+16} y1=${fy} x2=${fx(i+1)-16} y2=${fy} stroke=${C.sky} strokeOpacity=${.4}/><line x1=${bx(i)+16} y1=${by} x2=${bx(i+1)-16} y2=${by} stroke=${C.amb} strokeOpacity=${.4}/>`:null}
+  <line x1=${fx(i)} y1=${fy-16} x2=${cx(i)-4} y2=${160} stroke=${C.sky} strokeOpacity=${.5*tw(i)}/><line x1=${bx(i)} y1=${by-16} x2=${cx(i)+4} y2=${160} stroke=${C.amb} strokeOpacity=${.5*tw(i)}/>
+  <circle cx=${fx(i)} cy=${fy} r=${16} fill=${fc(i)} fillOpacity=${.12+.88*onF(i)} stroke=${fc(i)} strokeWidth=${2}/><${Tx} x=${fx(i)} y=${fy+5} s=${14} w=${700}>→<//>
+  <circle cx=${bx(i)} cy=${by} r=${16} fill=${bc(i)} fillOpacity=${.12+.88*onB(i)} stroke=${bc(i)} strokeWidth=${2}/><${Tx} x=${bx(i)} y=${by+5} s=${14} w=${700}>←<//>
+  ${pts(cx(i),88,158,8).map((q,j)=>html`<circle key=${j} cx=${q[0]} cy=${q[1]} r=${5} fill=${j<4?C.amb:C.sky} opacity=${.15+.85*tw(i)}/>`)}</g>`)}
+ ${f>0&&f<5?html`<${Dt} x=${L(fx(0),fx(5),f/5)} y=${fy} r=${5} c=${C.sky} g=${1}/><${Dt} x=${L(bx(5),bx(0),f/5)} y=${by} r=${5} c=${C.amb} g=${1}/>`:null}
+ ${sp?html`<g opacity=${gz}><${Box} x=${cx(2)-64} y=${72} w=${128} h=${300} f="none" s=${C.amb} d="6 5"/>
+  <${Dt} x=${L(fx(0),fx(2),k)} y=${fy} r=${6} c=${C.pos} g=${1}/><${Dt} x=${L(bx(5),bx(2),k)} y=${by} r=${6} c=${C.neg} g=${1}/></g>`:null}
+ <${Tx} x=${480} y=${530} s=${14} f=${C.amb} o=${R(p,33,35)}>bagus: sinyal hijau dari kiri, peringatan merah dari “tapi … basi”<//>
+ </g>`;};
+
+/* SCENE 5 */
+const S5=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),H=[30,38,45,40,35,92],sw=R(p,17,23),sx=60+sw*840,grid=(x0)=>Array.from({length:64},(_,i)=>[x0+(i%16)*18,300+Math.floor(i/16)*18]),GA=grid(106),GM=grid(566);
+ const bars=Array.from({length:80},(_,i)=>{const h=i<6?H[i]:2,hh=h*E(R(p,1+i*.04,2+i*.04)),x=60+i*10.5;return html`<rect key=${i} x=${x} y=${200-hh} width=${8} height=${hh} rx=${2} fill=${i==5&&sx>=x?C.neg:i<6?C.sky:C.neu} opacity=${i<6?1:.5+.5*Math.sin(p*3)*R(p,6,12)*.3}/>`});
+ return html`<g>
+ ${bars}
+ <${Tx} x=${116} y=${99} s=${13} f=${C.neg} o=${R(p,4,5)}>basi<//>
+ <${Tx} x=${480} y=${225} s=${13} f=${C.neu} o=${R(p,6,8)}>kolom 1–6: kata asli · kolom 7–80: padding 0<//>
+ <line x1=${60} y1=${186} x2=${900} y2=${186} stroke=${C.sky} strokeDasharray="5 4" opacity=${g(14,15.5)}/><${Tx} x=${900} y=${180} s=${11} f=${C.sky} a="end" o=${g(14,15.5)}>rata-rata<//>
+ ${p>17&&p<23.5?html`<line x1=${sx} y1=${88} x2=${sx} y2=${210} stroke=${C.neg} strokeWidth=${2.5}/>`:null}
+ <${Ln} d="M250 205 L250 255" k=${g(14,16)} c=${C.sky}/><${Ln} d="M710 205 L710 255" k=${g(17,19)} c=${C.neg}/>
+ <g opacity=${g(14,15.5)}><${Box} x=${70} y=${255} w=${360} h=${145} s=${C.sky} f="none"/><${Tx} x=${250} y=${277} s=${14} f=${C.sky} w=${650}>GlobalAveragePooling1D · 256<//>
+  ${GA.map((q,i)=>html`<circle key=${i} cx=${q[0]} cy=${q[1]} r=${5} fill=${C.sky} opacity=${.12+.5*R(p,15+i*.06,16+i*.06)}/>`)}
+  <${Tx} x=${250} y=${385} s=${12} f=${C.neu}>rata-rata seluruh gelombang → suasana (penting untuk Netral)<//></g>
+ <g opacity=${g(17,18.5)}><${Box} x=${530} y=${255} w=${360} h=${145} s=${C.neg} f="none"/><${Tx} x=${710} y=${277} s=${14} f=${C.neg} w=${650}>GlobalMaxPooling1D · 256<//>
+  ${GM.map((q,i)=>html`<circle key=${i} cx=${q[0]} cy=${q[1]} r=${4+3*hs(i)} fill=${C.neg} opacity=${.15+.85*R(p,20+i*.07,21+i*.07)}/>`)}
+  <${Tx} x=${710} y=${385} s=${12} f=${C.neu}>menyambar puncak tertinggi (kata “basi”) di posisi mana pun<//></g>
+ <${Ln} d="M250 402 L372 438" k=${g(25,27)} c=${C.sky}/><${Ln} d="M710 402 L580 438" k=${g(25,27)} c=${C.neg}/>
+ ${Array.from({length:32},(_,i)=>html`<circle key=${i} cx=${272+i*13} cy=${448} r=${5} fill=${i<16?C.sky:C.neg} opacity=${R(p,26+i*.07,27+i*.07)}/>`)}
+ <${Tx} x=${480} y=${490} s=${16} f=${C.pos} o=${g(29,31)} w=${650}>Concatenate → 512 neuron fitur kalimat<//>
+ <${Tx} x=${480} y=${520} s=${11} f=${C.neu} o=${g(29,31)}>tiap panel digambar ringkas (64 dari 256 bulatan)<//>
+ </g>`;};
+
+/* SCENE 6 */
+const S6=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),S=pts(110,120,400,9),G=Array.from({length:64},(_,i)=>[300+(i%8)*26,130+Math.floor(i/8)*26]),O=[150,250,350].map(y=>[640,y]);
+ const neg=i=>((i*29+7)%10)<4,drop=i=>((i*37+11)%64)<19,dr=R(p,9,10.5),bl=Math.sin(p*5)>0,sm=g(19,24),v=g(24,29),P=[96.4,2.1,1.5],cs=[C.neg,C.neu,C.pos],nm=['Negatif','Netral','Positif'];
+ return html`<g>
+ <g opacity=${g(0,2)}><${Tx} x=${110} y=${90} s=${13} f=${C.neu}>Pooling · 512<//><${Tx} x=${391} y=${90} s=${13} f=${C.neu}>Dense · 64 ReLU<//><${Tx} x=${640} y=${90} s=${13} f=${C.neu}>Softmax · 3<//></g>
+ <${Wr} A=${S} B=${G.filter((_,i)=>i%8==0)} c=${C.sky} o=${.14*g(1,3)}/>
+ ${G.map((a,i)=>O.map((b,j)=>html`<line key=${i+'_'+j} x1=${a[0]} y1=${a[1]} x2=${b[0]} y2=${b[1]} stroke=${C.neu} strokeOpacity=${(drop(i)&&dr>0?.04:.11)*g(1,3)} strokeDasharray=${drop(i)&&dr>0?'3 3':undefined}/>`))}
+ ${S.map((q,i)=>html`<circle key=${i} cx=${q[0]} cy=${q[1]} r=${8} fill=${C.sky} opacity=${.8*g(0,2)}/>`)}
+ ${G.map((q,i)=>{const rl=p>4,off=rl&&neg(i),dd=drop(i)&&dr>0&&bl;return html`<circle key=${i} cx=${q[0]} cy=${q[1]} r=${7} fill=${off?C.pan:C.sky} stroke=${off?C.neu:C.sky} strokeDasharray=${dd?'2 2':undefined} opacity=${g(0,2)*(dd?.2:1)*(rl&&!off?1:.75)}/>`})}
+ ${[0,1,2,3].map(j=>html`<${Dt} key=${j} x=${L(110,300,(p*.4+j*.25)%1)} y=${L(120+j*93,130+j*26*2,(p*.4+j*.25)%1)} r=${4} c=${C.sky} g=${1} o=${g(2,3)}/>`)}
+ <${Tx} x=${391} y=${360} s=${12} f=${C.sky} o=${R(p,4,5)}>ReLU: negatif → 0 (padam) · positif → diteruskan<//>
+ <${Tx} x=${391} y=${382} s=${12} f=${C.amb} o=${dr}>Dropout 0,30 → ≈19 dari 64 neuron dimatikan acak<//>
+ ${O.map((q,i)=>{const r=i==0?L(22,34,sm):L(22,16,sm),len=P[i]*1.7*v;return html`<g key=${i} opacity=${g(18,20)}>
+  ${i==0?html`<circle cx=${q[0]} cy=${q[1]} r=${r*1.7} fill=${C.neg} opacity=${.25*sm}/>`:null}
+  <circle cx=${q[0]} cy=${q[1]} r=${r} fill=${cs[i]} opacity=${i==0?1:.4}/>
+  <${Tx} x=${690} y=${q[1]-12} s=${14} a="start" f=${cs[i]}>${nm[i]}<//>
+  <rect x=${690} y=${q[1]-4} width=${Math.max(3,len)} height=${14} rx=${4} fill=${cs[i]}/>
+  <${Tx} x=${698+Math.max(3,len)} y=${q[1]+8} s=${13} a="start" w=${650}>${fmt(P[i]*v,1)}%<//></g>`})}
+ <${Tx} x=${480} y=${450} s=${16} f=${C.pos} o=${g(29,31)} w=${650}>Total Peluang Softmax = 96,4% + 2,1% + 1,5% = 100%<//>
+ <${Tx} x=${480} y=${500} s=${11} f=${C.neu} o=${g(2,4)}>jumlah garis sinapsis disederhanakan agar terbaca<//>
+ </g>`;};
+
+/* SCENE 7 */
+const S7=({p})=>{
+ const X=[70,240,410,580,730],cs=X.map(x=>pts(x,125,285,5)),fr=p<8?9999:L(790,50,R(p,8,18)),pz=R(p,.5,7)*4,ccol=[C.sky,C.amb,C.sky,C.sky,C.pos],nm=['Embedding','BiLSTM','Pooling','Dense','Softmax'],g=(a,b)=>E(R(p,a,b));
+ return html`<g>
+ ${cs.slice(0,4).map((A,li)=>{const B=cs[li+1],pass=fr<=(X[li]+X[li+1])/2;return html`<g key=${li}>${A.map((a,i)=>B.map((b,j)=>{const d=(hs(li*25+i*5+j)-.5)*5;return html`<line key=${i+'_'+j} x1=${a[0]} y1=${a[1]} x2=${b[0]} y2=${b[1]} stroke=${pass&&d>0?C.amb:C.neu} strokeOpacity=${pass?(d>0?.9:.2):.22} strokeWidth=${pass?Math.max(.3,1+d):1}/>`}))}</g>`})}
+ ${p>8&&p<18.5?html`<rect x=${fr-30} y=${105} width=${60} height=${200} fill=${C.amb} opacity=${.16}/>`:null}
+ ${cs.map((col,li)=>col.map((q,i)=>html`<circle key=${li+'_'+i} cx=${q[0]} cy=${q[1]} r=${9} fill=${ccol[li]} opacity=${.3+.7*R(pz,li-.3,li)}/>`))}
+ ${[0,1,2,3].map(li=>{const k=R(pz,li,li+1);return html`<${Dt} key=${li} x=${L(X[li],X[li+1],k)} y=${L(205,205,k)} r=${5} c=${C.sky} g=${1} o=${k>0&&k<1?1:0}/>`})}
+ ${nm.map((n,i)=>html`<${Tx} key=${n} x=${X[i]} y=${325} s=${12} f=${C.neu}>${n}<//>`)}
+ <g opacity=${g(4,6)}><${Box} x=${800} y=${110} w=${145} h=${42} s=${C.neg}/><${Tx} x=${872} y=${128} s=${12}>Tebakan model<//><${Tx} x=${872} y=${144} s=${12} f=${C.neg}>Negatif 96,4%<//>
+  <${Box} x=${800} y=${170} w=${145} h=${42} s=${C.pos}/><${Tx} x=${872} y=${188} s=${12}>Kunci jawaban<//><${Tx} x=${872} y=${204} s=${12} f=${C.pos}>y_train<//>
+  <circle cx=${872} cy=${250} r=${16} fill=${C.neg} opacity=${.4+.5*Math.abs(Math.sin(p*4))}/><${Tx} x=${872} y=${285} s=${12} f=${C.neg}>Loss<//></g>
+ <${Tx} x=${480} y=${360} s=${13} f=${C.tx} o=${g(5,7)}>Loss: sparse_categorical_crossentropy + class_weight='balanced'<//>
+ <${Tx} x=${480} y=${384} s=${13} f=${C.amb} o=${g(8,10)}>Backpropagation + Adam (lr = 0,001): koreksi mengalir mundur, kanan → kiri<//>
+ <g opacity=${g(17,19.5)}><${Box} x=${130} y=${410} w=${700} h=${36} s=${C.amb} f="#3A2606"/><${Tx} x=${480} y=${433} s=${14} f=${C.amb} w=${650}>EarlyStopping: Berhenti & kunci bobot terbaik di Epoch 4 (Val Acc 82,83%)<//></g>
+ <g opacity=${g(20.5,23)}><${Box} x=${130} y=${456} w=${700} h=${36} s=${C.pos} f="#064E3B"/><${Tx} x=${480} y=${479} s=${14} f=${C.pos} w=${650}>Blind Test Set (1.154 kalimat): Akurasi 82,41% | Macro F1 82,17%<//></g>
+ </g>`;};
+
+/* SCENE 8 */
+const S8=({p})=>{
+ const B=[[6,'Token','(80)',C.neu],[6,'FastText','(80×128)',C.sky],[6,'SpatialDropout','(0,2)',C.sky],[8,'BiLSTM 2 Arah','(80×256)',C.amb],[6,'AvgPool + MaxPool','(512)',C.sky],[6,'Dense ReLU (64)','+ Dropout (0,3)',C.sky],[3,'Softmax','(3 kelas)',C.pos]];
+ const bx=i=>70+i*136.7,cs=B.map(([n],i)=>pts(bx(i),240-13*(n-1),240+13*(n-1),n)),U=cl((p-2)/7)*6,z=L(1.5,1,E(R(p,0,4)));
+ const cc=(i,j,n)=>i==6?[C.neg,C.neu,C.pos][j]:i==3?(j<n/2?C.sky:C.amb):B[i][3];
+ return html`<g transform=${`translate(480 270) scale(${z}) translate(-480 -270)`}>
+ ${cs.slice(0,6).map((A,i)=>html`<g key=${i}><${Wr} A=${A} B=${cs[i+1]} o=${.14}/>
+  ${A.map((a,j)=>{const b=cs[i+1][(j*3)%cs[i+1].length],k=(p*.7+j*.13+i*.2)%1;return html`<${Dt} key=${j} x=${L(a[0],b[0],k)} y=${L(a[1],b[1],k)} r=${3.5} c=${C.sky} g=${1} o=${R(U,i,i+.3)}/>`})}</g>`)}
+ ${cs.map((col,i)=>html`<g key=${i}>${col.map((q,j)=>html`<circle key=${j} cx=${q[0]} cy=${q[1]} r=${9} fill=${cc(i,j,col.length)} opacity=${.3+.7*R(U,i-.3,i)}/>`)}
+  <${Tx} x=${bx(i)} y=${380} s=${12} w=${650}>${B[i][1]}<//><${Tx} x=${bx(i)} y=${397} s=${12} f=${C.neu}>${B[i][2]}<//></g>`)}
+ <${Tx} x=${480} y=${452} s=${20} f=${C.sky} o=${E(R(p,9,10.5))} w=${700}>PureFastText_BiLSTM_DualPool · 2.682.371 parameter<//>
+ <${Tx} x=${480} y=${486} s=${13} f=${C.neu} o=${E(R(p,10,11.5))}>BiLSTM 263.168 · Dense 32.832 · Output 195 parameter<//>
+ </g>`;};
+
+const SC=[
+ {d:28,t:'Mengapa kalimat butuh jaringan saraf berurutan?',c:S1,s:['Dalam bahasa manusia, urutan kata menentukan segalanya.','Kalimat yang diawali pujian “bagus” bisa berubah seratus delapan puluh derajat menjadi keluhan begitu ditutup dengan kata “tapi makanannya basi”.','Untuk membaca alur cerita dari kata ke kata seperti otak manusia, kita membutuhkan jaringan saraf khusus bernama Bidirectional LSTM.']},
+ {d:30,t:'Penyakit lupa RNN vs jalur tol memori LSTM',c:S2,s:['Jaringan berulang generasi lama atau RNN biasa punya kelemahan fatal: ingatan pendek.','Saat membaca kalimat panjang, informasi dari awal kalimat memudar dan hilang di tengah jalan.','LSTM atau Long Short-Term Memory mengatasi masalah ini dengan membangun Cell State—sebuah jalur tol buku catatan jangka panjang yang menjaga informasi penting tetap utuh dari awal hingga akhir kalimat.']},
+ {d:52,t:'Zoom-in anatomi satu sel LSTM: tiga gerbang',c:S3,s:['Bagaimana satu sel LSTM memilah mana kata penting dan mana kata biasa? Di dalamnya bekerja tiga gerbang otomatis.','Pertama, Forget Gate yang menghapus informasi lama yang tidak lagi relevan.','Kedua, Input Gate yang menyaring kata baru—begitu bertemu kata krusial seperti “tapi” atau “basi”, gerbang ini mencatatnya tebal-tebal ke dalam pipa memori.','Ketiga, Output Gate yang merangkum isi memori menjadi 128 neuron konteks di posisi kata tersebut.']},
+ {d:45,t:'Bidirectional: 128 maju + 128 mundur = 256 neuron',c:S4,s:['Namun membaca dari kiri ke kanan saja belum cukup.','Pada Bidirectional LSTM, kami memasang dua jaringan sekaligus: 128 unit Forward LSTM membaca maju dari kata pertama ke kata terakhir, sementara 128 unit Backward LSTM membaca mundur dari akhir ke awal kalimat.','Keduanya menyatu menghasilkan 256 fitur konteks di setiap kata—sehingga sejak awal kalimat pun, jaringan sudah memahami perubahan makna di ujung kalimat!']},
+ {d:35,t:'Dual Global Pooling melawan zero-padding (512 neuron)',c:S5,s:['Karena panjang kalimat diseragamkan menjadi 80 kata menggunakan pengganjal angka nol atau padding, mengambil ujung kalimat saja akan membuat sinyal melemah.','Solusinya adalah Dual Global Pooling: Average Pooling menangkap rata-rata suasana kalimat secara utuh, sedangkan Max Pooling menyambar lonjakan kata beremosi paling tajam di posisi mana pun.','Gabungan keduanya melahirkan 512 neuron fitur yang lengkap!']},
+ {d:35,t:'Dense (64 ReLU), Dropout (30%) & Softmax (3 kelas)',c:S6,s:['Lima ratus dua belas fitur tadi diperas menuju 64 neuron Dense beraktivasi ReLU,','di mana Dropout 30 persen mematikan sebagian neuron secara acak saat latihan agar jaringan tidak menghafal mati.','Akhirnya, sinyal mengerucut ke 3 neuron Softmax yang mengubah skor menjadi persentase peluang Negatif, Netral, dan Positif dengan total tepat seratus persen!']},
+ {d:25,t:'Backpropagation: bagaimana 2,68 juta bobot belajar',c:S7,s:['Bagaimana 2,68 juta sambungan saraf ini menjadi pintar?','Setiap kali tebakannya meleset saat latihan, fungsi Loss dan optimizer Adam mengirimkan gelombang koreksi mundur dari kanan ke kiri untuk menyetel ulang ketebalan tiap sambungan neuron—','dan dikunci tepat di puncak Epoch ke-4 oleh EarlyStopping sehingga meraih 82,41% akurasi pada ujian akhir!']},
+ {d:15,t:'Panorama arsitektur utuh dalam satu layar',c:S8,s:['Inilah arsitektur utuh PureFastText BiLSTM DualPool pada Dashboard Sentimen MBG:','membaca kata dengan ketajaman subword, memahami urutan kalimat dari dua arah, dan memutuskan sentimen publik secara akurat dalam hitungan milidetik.']}
+];
+let acc=0;SC.forEach(s=>{s.st=acc;acc+=s.d;});const TOTAL=acc;
+const subIdx=(a,p,d)=>{const tot=a.reduce((x,s)=>x+s.length,0);let c=0;for(let i=0;i<a.length;i++){c+=a[i].length;if(p/d<c/tot)return i;}return a.length-1;};
+const mmss=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
+
+const App=()=>{
+ const [t,setT]=useState(0),[pl,setPl]=useState(false),[sp,setSp]=useState(1);
+ const tr=useRef(0),spr=useRef(1),act=useRef({});spr.current=sp;
+ useEffect(()=>{if(!pl)return;let raf,last=performance.now();const f=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tr.current=Math.min(TOTAL,tr.current+dt*spr.current);setT(tr.current);if(tr.current>=TOTAL){setPl(false);return;}raf=requestAnimationFrame(f);};raf=requestAnimationFrame(f);return()=>cancelAnimationFrame(raf);},[pl]);
+ const seek=v=>{tr.current=Math.max(0,Math.min(TOTAL,v));setT(tr.current);};
+ const toggle=()=>{if(tr.current>=TOTAL-.05){seek(0);setPl(true);return;}setPl(x=>!x);};
+ act.current={toggle,seek};
+ useEffect(()=>{const k=e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();act.current.toggle();}if(e.code==='ArrowRight')act.current.seek(tr.current+5);if(e.code==='ArrowLeft')act.current.seek(tr.current-5);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[]);
+ let idx=SC.findIndex(s=>t<s.st+s.d);if(idx<0)idx=SC.length-1;
+ const sc=SC[idx],p=Math.min(sc.d,t-sc.st),si=subIdx(sc.s,p,sc.d),ended=t>=TOTAL-.05;
+ const mk=(id,c)=>html`<marker id=${id} viewBox="0 0 10 10" refX=${8} refY=${5} markerWidth=${6} markerHeight=${6} orient="auto"><path d="M0 0L10 5L0 10z" fill=${c}/></marker>`;
+ return html`<div className="wrap">
+  <h1>Jaringan Saraf di Dalam BiLSTM · Sentimen Program MBG</h1>
+  <p className="sub">Video edukasi interaktif · Spasi = putar/jeda · ← → = loncat 5 detik · pilih Scene 1–8 di bawah</p>
+  <div className="stage" onClick=${toggle}>
+   <svg viewBox="0 0 960 540" role="img" aria-label=${'Scene '+(idx+1)+': '+sc.t} fontFamily="'Segoe UI',system-ui,sans-serif">
+    <defs>${mk('ahB',C.sky)}${mk('ahA',C.amb)}${mk('ahG',C.pos)}${mk('ahN',C.neu)}</defs>
+    <text x=${30} y=${36} fontSize=${18} fontWeight=${650} fill=${C.tx}><tspan fill=${C.amb}>Scene ${idx+1}</tspan>  ${sc.t}</text>
+    <${sc.c} key=${idx} p=${p}/>
+   </svg>
+   ${(!pl&&(t<.05||ended))?html`<div className="big"><span><svg width="38" height="38" viewBox="0 0 24 24" fill="#0B1120"><path d=${ended?'M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z':'M8 5v14l11-7z'}/></svg></span></div>`:null}
+  </div>
+  <div className="cap"><p key=${idx+'-'+si}>${sc.s[si]}</p></div>
+  <div className="ctl">
+   <button className="btn main" onClick=${toggle} aria-label=${pl?'Jeda':'Putar'}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d=${pl?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5v14l11-7z'}/></svg>${pl?'Jeda':ended?'Ulangi':'Putar'}</button>
+   <button className="btn" onClick=${()=>seek(sc.st)} aria-label="Ulang scene">⟲ Scene</button>
+   <button className="btn" onClick=${()=>setSp(sp==1?1.5:sp==1.5?2:1)} aria-label="Kecepatan">${sp}×</button>
+   <span className="time">${mmss(t)} / ${mmss(TOTAL)}</span>
+  </div>
+  <div className="tl">${SC.map((s,i)=>html`<button key=${i} className=${'seg'+(i==idx?' on':'')} style=${{flexGrow:s.d}} title=${s.t} aria-label=${'Scene '+(i+1)+': '+s.t} onClick=${()=>seek(s.st+.01)}><i style=${{width:(i<idx?1:i==idx?p/s.d:0)*100+'%'}}></i><b>${i+1}</b></button>`)}</div>
+  <input type="range" min=${0} max=${TOTAL} step=${0.1} value=${t} onInput=${e=>seek(+e.target.value)} aria-label="Timeline"/>
+  <p className="now">Scene ${idx+1} dari 8 · ${sc.t}</p>
+ </div>`;
+};
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>

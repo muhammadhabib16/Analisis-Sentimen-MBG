@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Arsitektur Sistem: FastAPI, Docker, SQLite, Keras &amp; React – Sentimen MBG</title>
+<style>
+:root{color-scheme:dark;--bg:#0B1120;--pan:#1E293B;--line:#334155;--tx:#E2E8F0;--mut:#94A3B8;--sky:#38BDF8;--amb:#F59E0B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:16px}
+h1{font-size:clamp(16px,2.6vw,22px);margin:0 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.stage{position:relative;aspect-ratio:16/9;background:var(--bg);border:1px solid var(--pan);border-radius:12px 12px 0 0;overflow:hidden;cursor:pointer}
+.stage svg{width:100%;height:100%;display:block}
+.big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(11,17,32,.6)}
+.big span{width:84px;height:84px;border-radius:50%;background:var(--sky);display:flex;align-items:center;justify-content:center}
+.cap{min-height:5.2em;background:#020617;border:1px solid var(--pan);border-top:0;border-radius:0 0 12px 12px;padding:12px 18px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(14px,2.1vw,19px);line-height:1.5}
+.cap p{margin:0;max-width:60em;animation:f .5s}
+@keyframes f{from{opacity:0}to{opacity:1}}
+.ctl{display:flex;align-items:center;gap:10px;margin:14px 0 8px;flex-wrap:wrap}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:44px;display:flex;align-items:center;gap:6px;justify-content:center}
+.btn:hover{border-color:var(--sky)}
+.btn.main{background:var(--sky);color:#0B1120;border-color:var(--sky);font-weight:650}
+.btn:focus-visible,.seg:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.time{color:var(--mut);font-variant-numeric:tabular-nums;font-size:14px;margin-left:auto}
+.tl{display:flex;gap:4px}
+.seg{position:relative;flex-basis:0;height:34px;border:0;border-radius:6px;background:var(--pan);overflow:hidden;padding:0;color:var(--mut);font-size:13px}
+.seg i{position:absolute;left:0;top:0;bottom:0;background:#0C4A6E}
+.seg.on i{background:var(--sky);opacity:.55}
+.seg b{position:relative;font-weight:600}
+.seg.on b{color:var(--tx)}
+input[type=range]{width:100%;margin:8px 0 2px;accent-color:var(--sky)}
+.now{color:var(--mut);font-size:14px;margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){.cap p{animation:none}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const {useState,useEffect,useRef}=React;
+const html=htm.bind(React.createElement);
+const C={sky:'#38BDF8',pos:'#10B981',ind:'#818CF8',amb:'#F59E0B',neg:'#F43F5E',tx:'#E2E8F0',pan:'#1E293B',bg:'#0B1120',mut:'#94A3B8',neu:'#64748B'};
+const cl=v=>Math.max(0,Math.min(1,v)),R=(p,a,b)=>cl((p-a)/(b-a)),E=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,L=(a,b,k)=>a+(b-a)*k;
+const MONO='ui-monospace,Menlo,Consolas,monospace';
+const Tx=({x,y,s=18,f=C.tx,a='middle',o=1,w=500,m,children})=>html`<text x=${x} y=${y} fontSize=${s} fill=${f} textAnchor=${a} opacity=${o} fontWeight=${w} fontFamily=${m?MONO:undefined}>${children}</text>`;
+const Box=({x,y,w,h,f=C.pan,s=C.neu,o=1,r=10,sw=1.5})=>html`<rect x=${x} y=${y} width=${w} height=${h} rx=${r} fill=${f} stroke=${s} strokeWidth=${sw} opacity=${o}/>`;
+const Chip=({x,y,w,h=34,t,f=C.pan,s=C.neu,o=1,c=C.tx,sz=15})=>html`<g opacity=${o}><${Box} x=${x} y=${y} w=${w} h=${h} f=${f} s=${s} r=${8}/><${Tx} x=${x+w/2} y=${y+h/2+5} s=${sz} f=${c}>${t}<//></g>`;
+const Nd=({x,y,w,h,c,ls,o=1,sz=14,gl=0})=>html`<g opacity=${o}>${gl>0?html`<rect x=${x-5} y=${y-5} width=${w+10} height=${h+10} rx=${14} fill=${c} opacity=${.2*gl}/>`:null}<${Box} x=${x} y=${y} w=${w} h=${h} s=${c} f="#0F1A2E"/>${ls.map((t,i)=>html`<${Tx} key=${i} x=${x+w/2} y=${y+h/2-(ls.length-1)*9+i*18+5} s=${i?sz-2:sz} f=${i?C.mut:C.tx} w=${i?400:650}>${t}<//>`)}</g>`;
+const Ln=({d,k=1,c=C.neu,w=2,m,o=1})=>html`<path d=${d} fill="none" stroke=${c} strokeWidth=${w} opacity=${o} pathLength="1" strokeDasharray="1 1" strokeDashoffset=${1-k} markerEnd=${k>.99&&m?m:undefined} strokeLinecap="round"/>`;
+const pos=(P,k)=>{const ls=[];let tot=0;for(let i=0;i<P.length-1;i++){const d=Math.hypot(P[i+1][0]-P[i][0],P[i+1][1]-P[i][1]);ls.push(d);tot+=d;}let t=k*tot;for(let i=0;i<ls.length;i++){if(t<=ls[i]||i==ls.length-1){const u=ls[i]?cl(t/ls[i]):0;return [L(P[i][0],P[i+1][0],u),L(P[i][1],P[i+1][1],u)];}t-=ls[i];}};
+const Pk=({P,k,c=C.sky,t=''})=>{if(k<=0||k>=1)return null;const [x,y]=pos(P,k),w=t?t.length*6.4+14:12;return html`<g><rect x=${x-w/2-3} y=${y-13} width=${w+6} height=${26} rx=${13} fill=${c} opacity=${.25}/><rect x=${x-w/2} y=${y-10} width=${w} height=${20} rx=${10} fill=${c}/>${t?html`<text x=${x} y=${y+4} fontSize=${11} fontWeight=${700} fill=${C.bg} textAnchor="middle">${t}</text>`:null}</g>`;};
+const Cyl=({x,y,w,h,c,o=1})=>html`<g opacity=${o}><rect x=${x} y=${y} width=${w} height=${h} fill="#2A1D08" stroke=${c} strokeWidth=${1.5}/><ellipse cx=${x+w/2} cy=${y+h} rx=${w/2} ry=${14} fill="#2A1D08" stroke=${c} strokeWidth=${1.5}/><ellipse cx=${x+w/2} cy=${y} rx=${w/2} ry=${14} fill="#3A2606" stroke=${c} strokeWidth=${1.5}/></g>`;
+
+/* SCENE 1 */
+const S1=({p})=>{
+ const a=1-R(p,8,10),g=(x,y)=>E(R(p,x,y)),BL=[[40,['Pipeline ML Offline','ml/script.py','FastText + BiLSTM'],C.ind],[360,['Backend API Docker','FastAPI + Keras/TF','SQLite · artifacts/'],C.pos],[700,['Website Dashboard React','Vite + Tailwind','di Vercel'],C.sky]];
+ const A1=[[262,250],[358,250]],A2=[[582,238],[698,238]],A3=[[698,262],[582,262]];
+ return html`<g>
+ <g opacity=${a*g(.5,2)}><${Box} x=${300} y=${90} w=${360} h=${180} s=${C.pos} f="#0F1A2E"/>
+  <${Tx} x=${320} y=${125} s=${13} a="start" m=${1} f=${C.mut}>history = model.fit(X_train, y_train)<//>
+  <${Tx} x=${320} y=${155} s=${13} a="start" m=${1} f=${C.mut}>model.save('model_sentimen_mbg.keras')<//>
+  <${Tx} x=${480} y=${230} s=${26} f=${C.pos} w=${700}>Test Accuracy = 82,41%<//></g>
+ <g opacity=${a*g(4,6)}><${Tx} x=${480} y=${325} s=${17} f=${C.amb}>Bagaimana agar masyarakat dan instansi pemerintah<//><${Tx} x=${480} y=${350} s=${17} f=${C.amb}>bisa memakainya lewat browser tanpa perlu mengerti coding?<//></g>
+ ${BL.map(([x,ls,c],i)=>html`<${Nd} key=${i} x=${x} y=${190} w=${220} h=${120} c=${c} ls=${ls} o=${g(10+i*1.2,11.5+i*1.2)}/>`)}
+ <${Ln} d="M262 250 L358 250" k=${g(13,14.5)} c=${C.amb} w=${3} m="url(#ahA)"/><${Tx} x=${310} y=${236} s=${12} f=${C.amb} o=${g(13,14.5)}>artifacts/<//>
+ <${Ln} d="M582 238 L698 238" k=${g(14,15.5)} c=${C.sky} w=${3} m="url(#ahB)"/><${Ln} d="M698 262 L582 262" k=${g(14.5,16)} c=${C.pos} w=${3} m="url(#ahG)"/>
+ <${Tx} x=${640} y=${292} s=${12} f=${C.mut} o=${g(15,16)}>HTTPS · JSON<//>
+ ${p>16?html`<g><${Pk} P=${A1} k=${(p*.3)%1} c=${C.amb} t="model"/><${Pk} P=${A2} k=${(p*.3+.2)%1} c=${C.sky} t="req"/><${Pk} P=${A3} k=${(p*.3+.5)%1} c=${C.pos} t="200"/></g>`:null}
+ </g>`;};
+
+/* SCENE 2 */
+const S2=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),F=[['model_sentimen_mbg.keras','30,8 MB','Otak jaringan BiLSTM'],['tokenizer.pkl','736 KB','Kamus 30.000 nomor kata'],['dashboard_mbg.db','4,7 MB','SQLite 11.531 komentar berindeks'],['model_metrics.json','2,1 KB','Rapor evaluasi 82,41%']],ry=i=>145+i*62;
+ return html`<g>
+ <${Nd} x=${30} y=${200} w=${190} h=${90} c=${C.ind} ls=${['Tahap 2','ml/script.py']} o=${g(1,3)}/>
+ <g opacity=${g(3,5)}><${Box} x=${300} y=${100} w=${360} h=${310} s=${C.amb} f="#1A1405"/><${Tx} x=${480} y=${126} s=${16} f=${C.amb} m=${1} w=${700}>artifacts/<//></g>
+ ${F.map(([n,s,d],i)=>html`<g key=${i}><g opacity=${g(8.5+i*3,9.5+i*3)}><${Box} x=${315} y=${ry(i)} w=${330} h=${52} s=${C.amb} f="#0F1A2E"/>
+  <${Tx} x=${327} y=${ry(i)+22} s=${13} a="start" m=${1}>${n}<//><${Tx} x=${633} y=${ry(i)+22} s=${13} a="end" f=${C.amb} w=${650}>${s}<//><${Tx} x=${327} y=${ry(i)+42} s=${12} a="start" f=${C.mut}>${d}<//></g>
+  <${Pk} P=${[[220,245],[290,245],[290,ry(i)+26],[330,ry(i)+26]]} k=${R(p,6+i*3,9+i*3)} c=${C.amb} t=${n.split('.').pop()}/></g>`)}
+ <g opacity=${g(19,21)*(1-.55*g(23,25))}><${Box} x=${700} y=${110} w=${230} h=${80} s=${C.neu}/><${Tx} x=${815} y=${142} s=${16} w=${650}>Gensim<//><${Tx} x=${815} y=${165} s=${12} f=${C.mut}>berhenti di Tahap 2<//></g>
+ <${Tx} x=${815} y=${214} s=${12} f=${C.mut} o=${g(22,24)}>128 angka FastText sudah<//><${Tx} x=${815} y=${231} s=${12} f=${C.mut} o=${g(22,24)}>tersimpan di dalam .keras<//>
+ <${Nd} x=${700} y=${265} w=${230} h=${80} c=${C.ind} ls=${['Keras + TensorFlow','lanjut ke server Tahap 3']} o=${g(26,29)} gl=${g(27,30)*(.6+.4*Math.sin(p*4))}/>
+ <${Tx} x=${815} y=${378} s=${13} f=${C.ind} o=${g(28,30)}>menuju Docker FastAPI →<//>
+ </g>`;};
+
+/* SCENE 3 */
+const Gg=({cx,cy,f,c,ti,v,e})=>{const th=Math.PI*(1+f),d=`M${cx-60} ${cy} A60 60 0 0 1 ${cx+60} ${cy}`;return html`<g><${Tx} x=${cx} y=${cy-75} s=${12} f=${C.mut}>${ti}<//><path d=${d} fill="none" stroke=${C.pan} strokeWidth=${10} strokeLinecap="round"/><path d=${d} fill="none" stroke=${c} strokeWidth=${10} strokeLinecap="round" pathLength="1" strokeDasharray="1 1" strokeDashoffset=${1-Math.max(f,.01)} opacity=${.55}/><line x1=${cx} y1=${cy} x2=${cx+52*Math.cos(th)} y2=${cy+52*Math.sin(th)} stroke=${c} strokeWidth=${3} strokeLinecap="round"/><circle cx=${cx} cy=${cy} r=${6} fill=${c}/><${Tx} x=${cx-60} y=${cy+18} s=${10} f=${C.mut}>0<//><${Tx} x=${cx+60} y=${cy+18} s=${10} f=${C.mut}>5.000 ms<//><${Tx} x=${cx} y=${cy+42} s=${16} f=${c} w=${700}>${v}<//></g>`;};
+const S3=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),k1=R(p,10,14),k2=R(p,13,17),on=p>8.5,ld=g(14,17);
+ const rose=.8*E(R(p,24,34))+.015*Math.sin(p*3),grn=.014+.6*Math.max(0,1-R(p,24,25.2))*0;
+ const gf=.014+.55*(1-E(R(p,24,25.5)))*R(p,24,24.01);
+ return html`<g>
+ <g opacity=${g(1,3)}><${Box} x=${40} y=${80} w=${590} h=${360} s=${C.pos} f="#0A1A1C"/>
+  <${Tx} x=${335} y=${102} s=${14} w=${650}>Docker · python:3.11-slim · Uvicorn --workers 1<//><${Tx} x=${335} y=${122} s=${12} f=${C.pos}>https://mbg.habibdev.site<//>
+  <circle cx=${600} cy=${100} r=${13} fill=${on?C.pos:C.pan} stroke=${on?C.pos:C.neu}/><${Tx} x=${600} y=${104} s=${9} f=${on?C.bg:C.mut} w=${700}>${on?'ON':'OFF'}<//></g>
+ <g opacity=${g(4,6)}><${Box} x=${70} y=${180} w=${150} h=${140} s=${C.amb} f="#1A1405"/><${Tx} x=${145} y=${203} s=${13} f=${C.amb} w=${650}>Disk · artifacts/<//>
+  <${Chip} x=${90} y=${222} w=${110} h=${28} t="model.keras" sz=${12} s=${C.amb}/><${Chip} x=${90} y=${262} w=${110} h=${28} t="tokenizer.pkl" sz=${12} s=${C.amb}/></g>
+ <g opacity=${g(5,7)}><${Box} x=${300} y=${180} w=${300} h=${140} s=${C.ind} f="#14132B" sw=${1.5+2*ld}/><${Tx} x=${450} y=${204} s=${14} w=${650}>RAM Memori Server (ml_state)<//>
+  <${Chip} x=${315} y=${224} w=${120} h=${30} t="model.keras" sz=${12} s=${C.ind} o=${g(13.5,15)}/><${Chip} x=${450} y=${224} w=${135} h=${30} t="tokenizer.pkl" sz=${12} s=${C.ind} o=${g(16.5,18)}/>
+  <${Tx} x=${450} y=${290} s=${14} f=${C.pos} o=${g(17,19)} w=${650}>Load 1x saat startup<//></g>
+ <${Chip} x=${200} y=${136} w=${130} h=${28} t="lifespan(app)" sz=${12} s=${C.pos} c=${C.pos} o=${g(9,10.5)}/>
+ <line x1=${220} y1=${247} x2=${300} y2=${247} stroke=${C.neu} strokeOpacity=${.6} opacity=${g(5,7)}/>
+ <${Pk} P=${[[200,237],[318,237]]} k=${k1} c=${C.ind} t="keras"/><${Pk} P=${[[200,277],[318,277]]} k=${k2} c=${C.ind} t="pkl"/>
+ <g opacity=${g(17,19)}><${Box} x=${70} y=${370} w=${340} h=${34} s=${C.pos} f="#0A1A1C"/><circle cx=${90} cy=${387} r=${5+2*Math.sin(p*3)} fill=${C.pos}/><${Tx} x=${105} y=${392} s=${12} a="start" m=${1}>HEALTHCHECK /api/health · tiap 30 detik<//></g>
+ <g opacity=${g(22,24)}><${Gg} cx=${795} cy=${215} f=${rose} c=${C.neg} ti="Tanpa RAM caching (baca disk tiap klik)" v="3.000 – 5.000 ms"/>
+  <${Gg} cx=${795} cy=${395} f=${.014+.01*Math.sin(p*9)} c=${C.pos} ti="lifespan caching + 1 worker (hemat RAM)" v="~40 – 100 ms"/></g>
+ </g>`;};
+
+/* SCENE 4 */
+const S4=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),LY=[165,220,275,330],TT=['GET /api/summary','GET /api/trend','GET /api/top-words','GET /api/model-metrics'];
+ return html`<g>
+ <g opacity=${g(0,2)}><${Chip} x=${30} y=${92} w=${200} h=${28} t="Vercel · hosting frontend" sz=${12} s=${C.sky} c=${C.sky}/>
+  <${Box} x=${30} y=${130} w=${200} h=${260} s=${C.sky} f="#0F1A2E"/>
+  <${Tx} x=${130} y=${153} s=${14} w=${650}>Browser · Ringkasan<//><${Tx} x=${130} y=${171} s=${11} f=${C.mut}>React + Vite + Tailwind<//><${Tx} x=${130} y=${189} s=${11} f=${C.sky} m=${1}>api.js<//></g>
+ <g opacity=${g(1,3)}><${Box} x=${500} y=${130} w=${200} h=${260} s=${C.pos} f="#0A1A1C"/>
+  <${Tx} x=${600} y=${153} s=${14} w=${650}>FastAPI<//><${Tx} x=${600} y=${171} s=${11} f=${C.mut} m=${1}>backend/app.py<//><${Tx} x=${600} y=${189} s=${11} f=${C.mut}>Pydantic · Uvicorn<//>
+  <${Tx} x=${600} y=${118} s=${12} f=${C.pos}>Docker · mbg.habibdev.site<//></g>
+ <g opacity=${g(2,4)}><${Cyl} x=${810} y=${170} w=${110} h=${160} c=${C.amb}/><${Tx} x=${865} y=${262} s=${13} f=${C.amb} w=${650}>SQLite<//><${Tx} x=${865} y=${368} s=${12} m=${1}>dashboard_mbg.db<//><${Tx} x=${865} y=${388} s=${11} f=${C.mut} m=${1}>idx_sentimen<//><${Tx} x=${865} y=${404} s=${11} f=${C.mut} m=${1}>idx_published_at<//></g>
+ ${LY.map((y,i)=>html`<line key=${i} x1=${230} y1=${y} x2=${500} y2=${y} stroke=${C.sky} strokeOpacity=${.28*g(6,8)}/>`)}
+ <g opacity=${g(6,8)}><rect x=${358} y=${140} width=${14} height=${250} rx=${4} fill=${C.amb} fillOpacity=${.25} stroke=${C.amb}/><${Tx} x=${365} y=${122} s=${12} f=${C.mut}>HTTPS JSON<//><${Tx} x=${365} y=${412} s=${12} f=${C.amb}>CORSMiddleware<//></g>
+ <${Tx} x=${130} y=${412} s=${12} f=${C.sky} o=${g(10,11)}>Promise.all() · 4 request paralel<//>
+ ${LY.map((y,i)=>html`<g key=${i}><${Pk} P=${[[262,y],[468,y]]} k=${R(p,10+i*.4,14+i*.4)} c=${C.sky} t=${TT[i]}/><${Pk} P=${[[468,y],[262,y]]} k=${R(p,22+i*.5,26+i*.5)} c=${C.pos} t="200 JSON"/></g>`)}
+ <${Pk} P=${[[700,260],[790,260]]} k=${R(p,16,19)} c=${C.sky} t="SELECT"/><${Pk} P=${[[790,290],[700,290]]} k=${R(p,19,22)} c=${C.amb} t="rows"/>
+ <g opacity=${g(23,24)}>${[[45,C.neg],[105,C.neu],[165,C.pos]].map(([x,c],i)=>html`<rect key=${i} x=${x} y=${205} width=${50} height=${30} rx=${6} fill=${c} opacity=${.8}/>`)}</g>
+ <polyline points="45,300 80,280 115,290 150,265 185,275 215,250" fill="none" stroke=${C.sky} strokeWidth=${2.5} opacity=${g(24.5,25.5)}/>
+ <g opacity=${g(25.5,26.5)}>${[150,120,95,70].map((w,i)=>html`<rect key=${i} x=${45} y=${320+i*15} width=${w} height=${9} rx=${3} fill=${C.ind}/>`)}</g>
+ <${Tx} x=${130} y=${384} s=${11} f=${C.pos} o=${g(26.5,27.5)}>Test Acc 82,41% · Macro F1 82,17%<//>
+ </g>`;};
+
+/* SCENE 5 */
+const CD=[['0 ms','Browser React · LivePredictCard.jsx',['“Ayamnya bau bgt gak layak makan 😭”','klik Analisis → POST /api/predict'],C.sky],
+['15 ms','FastAPI · Pydantic PredictRequest',['teks tidak kosong ✓','panjang maksimal 1.000 karakter ✓'],C.pos],
+['25 ms','clean_text() · text_preprocessing.py',['100% identik dengan training (Zero Skew)','ayamnya bau banget tidak_layak makan'],C.pos],
+['35 ms','tokenizer.pkl + pad_sequences',['teks bersih → 80 angka ID','dikerjakan di RAM server'],C.ind],
+['65 ms','Keras model.predict() → TensorFlow',['jaringan FastText + BiLSTM di RAM','Neg 98,1% · Net 1,2% · Pos 0,7%'],C.ind],
+['90 ms','Layar React menampilkan hasil',['Negatif · Confidence 98,1%','token bersih + bar peluang 3 kelas'],C.sky]];
+const T5=[3,10,18,33,38,44],MS=[0,15,25,35,65,90],cxy=i=>[30+(i%3)*305,115+Math.floor(i/3)*170],tx5=ms=>60+ms/90*840;
+const S5=({p})=>{
+ const g=(a,b)=>E(R(p,a,b));let ms=0;for(let i=0;i<5;i++){if(p>=T5[i+1]-2.5)ms=L(MS[i],MS[i+1],R(p,T5[i+1]-2.5,T5[i+1]));}
+ const route=i=>{const [x,y]=cxy(i),[x2,y2]=cxy(i+1);return i==2?[[x+145,y+135],[x+145,y+152],[x2+145,y+152],[x2+145,y2]]:[[x+290,y+67],[x2,y2+67]];};
+ const PL=['POST','valid','clean','ids','probs'];
+ return html`<g>
+ <line x1=${60} y1=${92} x2=${900} y2=${92} stroke=${C.pan} strokeWidth=${4} strokeLinecap="round"/>
+ <line x1=${60} y1=${92} x2=${tx5(ms)} y2=${92} stroke=${C.sky} strokeWidth=${4} strokeLinecap="round"/>
+ ${MS.map((m,i)=>html`<g key=${i} opacity=${.4+.6*R(p,T5[i]-.5,T5[i])}><circle cx=${tx5(m)} cy=${92} r=${4} fill=${CD[i][3]}/><${Tx} x=${tx5(m)} y=${76} s=${12} f=${C.mut}>${m} ms<//></g>`)}
+ <${Dt2} x=${tx5(ms)}/>
+ ${CD.map(([m,t,d,c],i)=>{const [x,y]=cxy(i),o=g(T5[i],T5[i]+1.5),act=p>=T5[i]&&(i==5||p<T5[i+1]);return html`<g key=${i} opacity=${o}>
+  <${Box} x=${x} y=${y} w=${290} h=${135} s=${c} f="#0F1A2E" sw=${act?3:1.5}/>
+  <${Tx} x=${x+14} y=${y+32} s=${22} a="start" f=${c} w=${700}>${m}<//><${Tx} x=${x+14} y=${y+56} s=${12} a="start" w=${650}>${t}<//>
+  <${Tx} x=${x+14} y=${y+78} s=${12} a="start" f=${C.mut}>${d[0]}<//><${Tx} x=${x+14} y=${y+98} s=${i==2?11:12} a="start" f=${i==2?C.pos:C.mut} m=${i==2?1:0}>${d[1]}<//>
+  ${i==5?[[235,C.neg],[6,C.neu],[4,C.pos]].map(([w,cc],j)=>html`<rect key=${j} x=${x+14} y=${y+108+j*9} width=${w*E(R(p,45,48))} height=${6} rx=${3} fill=${cc}/>`):null}</g>`})}
+ ${[0,1,2,3,4].map(i=>html`<g key=${i}><${Ln} d=${route(i).map((q,j)=>(j?'L':'M')+q[0]+' '+q[1]).join(' ')} k=${R(p,T5[i+1]-3.5,T5[i+1]-1)} c=${CD[i][3]} w=${2.5} o=${.7}/><${Pk} P=${route(i)} k=${R(p,T5[i+1]-2.5,T5[i+1])} c=${CD[i][3]} t=${PL[i]}/></g>`)}
+ </g>`;};
+const Dt2=({x})=>html`<g><circle cx=${x} cy=${92} r=${11} fill=${C.sky} opacity=${.25}/><circle cx=${x} cy=${92} r=${6} fill=${C.sky}/></g>`;
+
+/* SCENE 6 */
+const S6=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),B=[['Positif',.3,C.pos],['Netral',.2,C.neu],['Negatif',.5,C.neg]];
+ return html`<g>
+ <g opacity=${g(1,3)}><${Box} x=${30} y=${140} w=${150} h=${100} s=${C.neu}/><${Tx} x=${105} y=${178} s=${12} m=${1}>survei_sekolah.csv<//><${Tx} x=${105} y=${200} s=${12} f=${C.mut}>hingga 5.000 baris<//><${Tx} x=${105} y=${218} s=${12} f=${C.mut}>maks 5 MB<//></g>
+ <${Nd} x=${250} y=${140} w=${150} h=${100} c=${C.sky} ls=${['React · unggah','FormData']} o=${g(2,4)}/>
+ <${Nd} x=${470} y=${140} w=${150} h=${100} c=${C.pos} ls=${['FastAPI · Pandas','deteksi kolom','comment / komentar']} o=${g(9,11)} gl=${R(p,14,19)}/>
+ <${Nd} x=${690} y=${140} w=${150} h=${100} c=${C.ind} ls=${['BiLSTM','predict_sentiment()']} o=${g(14,16)} gl=${R(p,19,24)}/>
+ <${Pk} P=${[[180,190],[250,190]]} k=${R(p,3,7)} c=${C.neu} t="CSV"/><${Pk} P=${[[400,190],[470,190]]} k=${R(p,9,13)} c=${C.sky} t="POST"/><${Pk} P=${[[620,190],[690,190]]} k=${R(p,19,23)} c=${C.pos} t="N×80"/>
+ <g opacity=${g(14,17)}>${Array.from({length:24},(_,i)=>html`<rect key=${i} x=${490+(i%8)*14} y=${254+Math.floor(i/8)*11} width=${11} height=${8} rx=${2} fill=${C.pos} opacity=${.4+.5*Math.abs(Math.sin(p*2+i))}/>`)}</g>
+ <${Tx} x=${335} y=${318} s=${12} f=${C.sky} o=${g(9,11)}>POST /api/predict-batch · FormData<//>
+ <${Tx} x=${700} y=${318} s=${12} f=${C.ind} o=${g(19,21)}>1 matriks besar → predict_sentiment()<//>
+ <g opacity=${g(24,26)}><${Tx} x=${470} y=${352} s=${13} f=${C.mut}>Rekapitulasi hasil (proporsi ilustrasi)<//>
+  ${B.map(([n,f,c],i)=>html`<g key=${i}><${Tx} x=${330} y=${385+i*30} s=${14} a="end" f=${c}>${n}<//><rect x=${342} y=${370+i*30} width=${280*f*g(25,29)} height=${18} rx=${4} fill=${c}/></g>`)}
+  <${Box} x=${690} y=${390} w=${200} h=${46} s=${C.pos} f="#064E3B" sw=${2}/><${Tx} x=${790} y=${419} s=${15} f=${C.pos} w=${700}>Unduh Hasil CSV<//></g>
+ </g>`;};
+
+/* SCENE 7 */
+const EP=['GET /api/health','GET /api/summary','GET /api/trend','GET /api/top-words','GET /api/random-comments','POST /api/predict','POST /api/predict-batch','GET /api/comments','GET /api/model-metrics'],ey=i=>84+i*36;
+const LF=[['Status Layanan · Normal',[0]],['1 · Menu Ringkasan',[1,2,3]],['2 · Menu Uji Model',[4,5,6]],['3 · Menu Arsip Komentar',[7]],['4 · Menu Evaluasi Model',[8]]];
+const S7=({p})=>{
+ const g=(a,b)=>E(R(p,a,b)),cy=(rs)=>rs.reduce((a,i)=>a+ey(i)+15,0)/rs.length;let n=0;
+ return html`<g>
+ ${LF.map(([t,rs],i)=>{const y=cy(rs);return html`<g key=${i} opacity=${g(1+i*.6,2+i*.6)}><${Box} x=${30} y=${y-15} w=${240} h=${30} s=${C.sky} f="#0F1A2E"/>${i==0?html`<circle cx=${48} cy=${y} r=${5} fill=${C.pos}/>`:null}<${Tx} x=${i==0?62:150} y=${y+5} s=${13} a=${i==0?'start':'middle'}>${t}<//></g>`})}
+ ${EP.map((e,i)=>html`<g key=${i} opacity=${g(3+i*.4,4+i*.4)}><${Box} x=${640} y=${ey(i)} w=${290} h=${30} s=${C.pos} f="#0A1A1C" r=${8}/><${Tx} x=${654} y=${ey(i)+20} s=${12} a="start" m=${1}>${e}<//></g>`)}
+ ${LF.map(([t,rs],i)=>rs.map(r=>{const y1=cy(rs),y2=ey(r)+15,idx=n++,P=[[270,y1],[640,y2]];return html`<g key=${i+'_'+r}><${Ln} d=${`M270 ${y1} L640 ${y2}`} k=${g(6+idx*.5,8+idx*.5)} c=${C.sky} w=${2} o=${.6}/>${p>12?html`<${Pk} P=${P} k=${(p*.22+idx*.13)%1} c=${C.sky}/>`:null}</g>`}))}
+ <${Tx} x=${480} y=${458} s=${12} f=${C.mut} o=${g(14,16)}>Peta menampilkan 9 endpoint yang dipanggil UI, dari total 10 endpoint di FastAPI<//>
+ </g>`;};
+
+/* SCENE 8 */
+const S8=({p})=>{
+ const N=[['Data','Medsos',C.neu],['Tahap 1 & 2','FastText +','BiLSTM',C.ind],['artifacts/','keras · pkl','db · json',C.amb],['Docker FastAPI','RAM Keras/TF','+ SQLite',C.pos],['React Dashboard','(Vercel)',C.sky],['Pengguna','& Instansi',C.neu]],x=i=>30+i*154,z=L(1.5,1,E(R(p,0,4))),g=(a,b)=>E(R(p,a,b));
+ return html`<g transform=${`translate(480 270) scale(${z}) translate(-480 -270)`}>
+ ${N.map((n,i)=>{const c=n[n.length-1],ls=n.slice(0,-1);return html`<g key=${i}><${Nd} x=${x(i)} y=${200} w=${130} h=${110} c=${c} ls=${ls} sz=${13} o=${g(.5+i*.6,1.5+i*.6)} gl=${R(p,3+i*.8,4+i*.8)*(.5+.5*Math.sin(p*3))}/>
+  ${i<5?html`<${Ln} d=${`M${x(i)+130} 255 L${x(i+1)} 255`} k=${g(2+i*.6,3+i*.6)} c=${C.sky} w=${2.5} m="url(#ahB)"/>`:null}</g>`})}
+ <${Tx} x=${x(3)+65} y=${332} s=${12} f=${C.pos} o=${g(5,6)}>mbg.habibdev.site<//>
+ <${Ln} d=${`M${x(4)} 275 L${x(3)+130} 275`} k=${g(5,6.5)} c=${C.pos} w=${2.5} m="url(#ahG)"/>
+ ${p>4?[0,1,2,3,4].map(i=>html`<${Pk} key=${i} P=${[[x(i)+130,255],[x(i+1),255]]} k=${(p*.5+i*.18)%1} c=${i<2?C.ind:i==2?C.amb:C.sky}/>`):null}
+ <${Tx} x=${480} y=${430} s=${20} f=${C.sky} w=${700} o=${g(8,10)}>Sistem pemantau opini publik MBG siap pakai<//>
+ <${Tx} x=${480} y=${464} s=${13} f=${C.mut} o=${g(9,11)}>11.531 komentar · Test Accuracy 82,41% · Macro F1 82,17%<//>
+ </g>`;};
+
+const SC=[
+ {d:25,t:'Dari model di laptop menuju aplikasi web siap pakai',c:S1,s:['Melatih model AI hingga akurat barulah separuh perjalanan.','Agar model Pure FastText dan BiLSTM benar-benar bermanfaat bagi masyarakat dan instansi pengawas program MBG, kita harus menghubungkannya ke dalam arsitektur web modern yang cepat, ringan, dan siap diakses kapan saja.']},
+ {d:35,t:'Folder artifacts/ & pembagian tugas library',c:S2,s:['Penghubung antara tahap pelatihan dan tahap aplikasi web adalah folder artifacts.','Di dalamnya tersimpan otak model berekstensi .keras, kamus kata tokenizer.pkl, metrik evaluasi JSON, dan database SQLite berisi 11.531 komentar.','Karena racikan vektor Gensim sudah tertanam permanen di dalam file .keras, server produksi tidak lagi memerlukan Gensim—cukup Keras dan mesin hitung TensorFlow!']},
+ {d:40,t:'Kontainer Docker & kecepatan lifespan caching di RAM',c:S3,s:['Di sisi server, seluruh sistem dibungkus rapi menggunakan Docker yang ramping.','Rahasia kecepatan responsnya terletak pada mekanisme lifespan di FastAPI: saat server pertama kali dinyalakan, Keras memuat model BiLSTM dan Tokenizer satu kali saja ke dalam RAM.','Dengan satu worker asinkron Uvicorn, pemakaian memori tetap hemat dan setiap permintaan prediksi dijawab dalam hitungan puluhan milidetik!']},
+ {d:35,t:'Arsitektur decoupled: React (Vercel) ↔ FastAPI & SQLite',c:S4,s:['Kami menerapkan arsitektur terpisah atau decoupled: tampilan depan React berjalan super ringan di Vercel,','sedangkan mesin belakang FastAPI bekerja di server Docker yang terhubung aman lewat HTTPS dan CORS.','Untuk menampilkan ringkasan KPI, grafik tren harian, dan 15 kata dominan, FastAPI langsung membaca database SQLite berindeks secara paralel dalam sekejap.']},
+ {d:50,t:'Slow-motion milidetik: POST /api/predict',c:S5,s:['Lalu apa yang terjadi saat pengguna mengetik komentar baru dan menekan tombol Analisis?','Dalam hitungan milidetik, teks dikirim lewat POST /api/predict dan divalidasi oleh Pydantic.','Selanjutnya, FastAPI memanggil fungsi clean_text yang seratus persen sama persis dengan tahap pelatihan sehingga tidak ada perbedaan pemrosesan.','Teks bersih diubah oleh Tokenizer menjadi 80 angka, lalu Keras memicu TensorFlow di RAM untuk menghitung peluang BiLSTM dan mengirim hasilnya kembali ke layar browser!']},
+ {d:30,t:'Prediksi massal: Batch CSV',c:S6,s:['Tidak hanya satu kalimat, instansi seperti sekolah atau dinas kesehatan juga dapat mengunggah ribuan baris survei sekaligus lewat fitur Batch CSV.','FastAPI membaca tabel menggunakan Pandas, memproses seluruh baris secara serentak di dalam BiLSTM, dan menyajikan rekapitulasi hasilnya yang siap diunduh kembali.']},
+ {d:25,t:'Peta koneksi 4 menu dashboard ↔ endpoint FastAPI',c:S7,s:['Seluruh antarmuka empat menu pada dashboard terhubung secara presisi dengan sepuluh endpoint REST API di FastAPI—','mulai dari pemantau kesehatan layanan, analitik tren harian, pencarian sebelas ribu arsip komentar, transparansi metrik evaluasi, hingga pengujian model secara langsung.']},
+ {d:15,t:'Panorama ekosistem end-to-end',c:S8,s:['Inilah integrasi utuh dari hulu ke hilir: menggabungkan ketajaman model Deep Learning FastText dan BiLSTM,','kecepatan FastAPI dan Keras di dalam kontainer Docker, serta antarmuka React yang bersih menjadi satu sistem pemantau opini publik yang siap pakai.']}
+];
+let acc=0;SC.forEach(s=>{s.st=acc;acc+=s.d;});const TOTAL=acc;
+const subIdx=(a,p,d)=>{const tot=a.reduce((x,s)=>x+s.length,0);let c=0;for(let i=0;i<a.length;i++){c+=a[i].length;if(p/d<c/tot)return i;}return a.length-1;};
+const mmss=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
+
+const App=()=>{
+ const [t,setT]=useState(0),[pl,setPl]=useState(false),[sp,setSp]=useState(1);
+ const tr=useRef(0),spr=useRef(1),act=useRef({});spr.current=sp;
+ useEffect(()=>{if(!pl)return;let raf,last=performance.now();const f=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tr.current=Math.min(TOTAL,tr.current+dt*spr.current);setT(tr.current);if(tr.current>=TOTAL){setPl(false);return;}raf=requestAnimationFrame(f);};raf=requestAnimationFrame(f);return()=>cancelAnimationFrame(raf);},[pl]);
+ const seek=v=>{tr.current=Math.max(0,Math.min(TOTAL,v));setT(tr.current);};
+ const toggle=()=>{if(tr.current>=TOTAL-.05){seek(0);setPl(true);return;}setPl(x=>!x);};
+ act.current={toggle,seek};
+ useEffect(()=>{const k=e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();act.current.toggle();}if(e.code==='ArrowRight')act.current.seek(tr.current+5);if(e.code==='ArrowLeft')act.current.seek(tr.current-5);};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);},[]);
+ let idx=SC.findIndex(s=>t<s.st+s.d);if(idx<0)idx=SC.length-1;
+ const sc=SC[idx],p=Math.min(sc.d,t-sc.st),si=subIdx(sc.s,p,sc.d),ended=t>=TOTAL-.05;
+ const mk=(id,c)=>html`<marker id=${id} viewBox="0 0 10 10" refX=${8} refY=${5} markerWidth=${6} markerHeight=${6} orient="auto"><path d="M0 0L10 5L0 10z" fill=${c}/></marker>`;
+ return html`<div className="wrap">
+  <h1>Integrasi Sistem Full-Stack & Model AI · Dashboard Sentimen MBG</h1>
+  <p className="sub">Video arsitektur interaktif · Spasi = putar/jeda · ← → = loncat 5 detik · pilih Scene 1–8 di bawah</p>
+  <div className="stage" onClick=${toggle}>
+   <svg viewBox="0 0 960 540" role="img" aria-label=${'Scene '+(idx+1)+': '+sc.t} fontFamily="'Segoe UI',system-ui,sans-serif">
+    <defs>${mk('ahB',C.sky)}${mk('ahA',C.amb)}${mk('ahG',C.pos)}</defs>
+    <text x=${30} y=${36} fontSize=${18} fontWeight=${650} fill=${C.tx}><tspan fill=${C.amb}>Scene ${idx+1}</tspan>  ${sc.t}</text>
+    <${sc.c} key=${idx} p=${p}/>
+   </svg>
+   ${(!pl&&(t<.05||ended))?html`<div className="big"><span><svg width="38" height="38" viewBox="0 0 24 24" fill="#0B1120"><path d=${ended?'M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z':'M8 5v14l11-7z'}/></svg></span></div>`:null}
+  </div>
+  <div className="cap"><p key=${idx+'-'+si}>${sc.s[si]}</p></div>
+  <div className="ctl">
+   <button className="btn main" onClick=${toggle} aria-label=${pl?'Jeda':'Putar'}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d=${pl?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5v14l11-7z'}/></svg>${pl?'Jeda':ended?'Ulangi':'Putar'}</button>
+   <button className="btn" onClick=${()=>seek(sc.st)} aria-label="Ulang scene">⟲ Scene</button>
+   <button className="btn" onClick=${()=>setSp(sp==1?1.5:sp==1.5?2:1)} aria-label="Kecepatan">${sp}×</button>
+   <span className="time">${mmss(t)} / ${mmss(TOTAL)}</span>
+  </div>
+  <div className="tl">${SC.map((s,i)=>html`<button key=${i} className=${'seg'+(i==idx?' on':'')} style=${{flexGrow:s.d}} title=${s.t} aria-label=${'Scene '+(i+1)+': '+s.t} onClick=${()=>seek(s.st+.01)}><i style=${{width:(i<idx?1:i==idx?p/s.d:0)*100+'%'}}></i><b>${i+1}</b></button>`)}</div>
+  <input type="range" min=${0} max=${TOTAL} step=${0.1} value=${t} onInput=${e=>seek(+e.target.value)} aria-label="Timeline"/>
+  <p className="now">Scene ${idx+1} dari 8 · ${sc.t}</p>
+ </div>`;
+};
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>

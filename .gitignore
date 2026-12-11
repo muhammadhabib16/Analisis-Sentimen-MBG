@@ -65,8 +65,11 @@ Desktop.ini
 desktop.ini
 .DS_Store
 
-# Dokumentasi internal
-docs/
+# Office temporary lock files & local zip archives
+~$*.docx
+~$*.xlsx
+~$*.pptx
+docs.zip
 
 # Database lama sisa di root (database aktif berada di artifacts/dashboard_mbg.db)
 /dashboard_mbg.db
